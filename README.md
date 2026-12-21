@@ -4,7 +4,7 @@
 ![Version](https://img.shields.io/badge/version-unreleased-lightgrey.svg)
 
 ### A small self-hosted relay that lets [OpenFareScraper](https://github.com/thebronway/OpenFareScraper) search through another site's internet connection.
-Built with Node.js, TypeScript and Docker.
+Built with Next.js, SQLite, Node.js 24, and Docker.
 
 **Status:** In planning. Nothing has been released yet.
 
