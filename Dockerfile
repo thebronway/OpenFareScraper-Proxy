@@ -1,5 +1,5 @@
 # Stage 1: Install dependencies. better-sqlite3's install runs node-gyp, which needs Python and make
-FROM node:24-bookworm-slim AS deps
+FROM node:25-bookworm-slim AS deps
 
 ENV NEXT_TELEMETRY_DISABLED=1
 
@@ -13,7 +13,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 # Stage 2: Build the standalone Next.js admin server, the bundled relay and the admin gate
-FROM node:24-bookworm-slim AS builder
+FROM node:25-bookworm-slim AS builder
 
 ENV NEXT_TELEMETRY_DISABLED=1
 
@@ -24,7 +24,7 @@ COPY . .
 RUN npm run build
 
 # Stage 3: Minimal non-root runtime image
-FROM node:24-bookworm-slim AS runner
+FROM node:25-bookworm-slim AS runner
 
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1
