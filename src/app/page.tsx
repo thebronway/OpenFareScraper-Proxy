@@ -2,7 +2,10 @@ import RelayOverview from '@/components/admin/RelayOverview';
 import AuthCard from '@/components/auth/AuthCard';
 import Footer from '@/components/shell/Footer';
 import Navbar from '@/components/shell/Navbar';
+import { getDb } from '@/db/index';
 import { getPageAuthState } from '@/services/auth/serverSession';
+import { getStatusReport } from '@/services/status/statusReport';
+import { APP_VERSION } from '@/version';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +28,11 @@ export default async function HomePage() {
     <>
       <Navbar />
       <main className="flex-grow w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <RelayOverview />
+        <RelayOverview
+          initialReport={getStatusReport(getDb(), APP_VERSION, Date.now())}
+          timezone={Intl.DateTimeFormat().resolvedOptions().timeZone}
+          username={auth.session.username}
+        />
       </main>
       <Footer />
     </>

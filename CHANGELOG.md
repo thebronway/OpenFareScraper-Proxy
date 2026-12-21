@@ -1,9 +1,23 @@
 # OpenFareScraper-Proxy Changelog
 
 *Last updated: 2026-12-21*  
-*Current Version: v0.1.1*
+*Current Version: v0.1.2*
 
 ## Changelog
+
+### Release v0.1.2
+- The admin page shows a Relay Status card: the version, the relay's state (running, not responding or not started), its uptime and start time, and the public IPv4 address with when it was checked and which service answered. A failed lookup shows the error, and the last address found is kept.
+- The relay looks up the public IP address when it starts and every 30 minutes. Opening the page or pressing **Refresh IP** looks it up as well. Lookups are at least 60 seconds apart, shared between the admin server and the relay through SQLite.
+- Lookups use `https://api.ipify.org/?format=json` by default, over IPv4 only, with a 10-second timeout, a 1 KB response limit and no redirects. The service may answer in plain text or JSON (`{"ip": "..."}`).
+- Added `PUBLIC_IP_LOOKUP`, on by default. `false`, `0`, `off` or `no` turns the lookup off, and the relay then never contacts the service. Added `PUBLIC_IP_LOOKUP_URL` to use another service, which must be `https://` with no username or password. An invalid value is shown on the admin page and no lookup runs.
+- Added an **Update Username & Password** card to the admin page, modelled on FlightSentry's. It needs the current password and a new password that meets the setup rules, and the username follows the setup rules too.
+- Added the `updateCredentials` action to `POST /api/auth`. It needs a signed-in session. A wrong current password counts toward the sign-in lockout. A change keeps the current session, signs out every other session and clears the address's failed attempts.
+- Added `GET` and `POST /api/status`, for signed-in sessions only. `POST` takes `{"action": "refreshPublicIp"}`, with the same-origin and JSON checks and 4 KB body limit as `/api/auth`.
+- The page reads the status every 30 seconds while the tab is visible. Times are shown in the container's `TZ`.
+- Added the `public_ip_status` table.
+- Results show as toasts, using OpenFareScraper's `FloatingToast` and `useToast`.
+- `docker-compose.dev.yml` passes `PUBLIC_IP_LOOKUP` and `PUBLIC_IP_LOOKUP_URL` to the development instance.
+- Added unit tests for the lookup, its settings, the refresh interval, the status report and actions, the status route, the page's formatting and the credentials change.
 
 ### Release v0.1.1
 - Added an admin gate (`src/admin/gate.ts`, bundled to `dist/admin-gate.cjs`) on `ADMIN_PORT`. It accepts connections from loopback, private (`10/8`, `172.16/12`, `192.168/16`), shared (`100.64/10`), link-local and IPv6 unique-local addresses only, and answers others with 403. Next.js now listens on `127.0.0.1:4199` (`ADMIN_INTERNAL_PORT`) and is reached only through the gate.

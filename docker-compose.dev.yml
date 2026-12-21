@@ -18,3 +18,5 @@ services:
       TZ: ${TZ:-UTC}
       ADMIN_PORT: "4110"
       RELAY_PORT: "4111"
+      PUBLIC_IP_LOOKUP: ${PUBLIC_IP_LOOKUP:-true}
+      PUBLIC_IP_LOOKUP_URL: ${PUBLIC_IP_LOOKUP_URL:-}

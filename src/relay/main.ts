@@ -2,6 +2,7 @@ import { DEFAULT_RELAY_PORT, parsePort } from '@/config/env';
 import { getDb } from '@/db/index';
 import { recordHeartbeat } from '@/db/heartbeats';
 import { HEARTBEAT_INTERVAL_MS, RELAY_PROCESS_NAME } from '@/services/health';
+import { PUBLIC_IP_REFRESH_INTERVAL_MS, refreshPublicIp } from '@/services/status/publicIpRefresh';
 import { APP_VERSION } from '@/version';
 import { createRelayServer } from './server';
 
@@ -24,13 +25,24 @@ function beat(): void {
   }
 }
 
+function refreshIp(): void {
+  refreshPublicIp(db, { now: Date.now() })
+    .then((outcome) => {
+      if (outcome === 'failed') console.warn('[Relay] Public IP lookup failed. See the admin page.');
+    })
+    .catch((error) => console.error('[Relay] Public IP refresh error:', error));
+}
+
 const server = createRelayServer();
 let heartbeatTimer: NodeJS.Timeout | undefined;
+let publicIpTimer: NodeJS.Timeout | undefined;
 
 server.listen(port, host, () => {
   console.log(`[Relay] OpenFareScraper-Proxy v${APP_VERSION} relay listening on ${host}:${port}`);
   beat();
   heartbeatTimer = setInterval(beat, HEARTBEAT_INTERVAL_MS);
+  refreshIp();
+  publicIpTimer = setInterval(refreshIp, PUBLIC_IP_REFRESH_INTERVAL_MS);
 });
 
 server.on('error', (error) => {
@@ -42,6 +54,9 @@ function shutdown(signal: string): void {
   console.log(`[Relay] ${signal} received. Shutting down...`);
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);
+  }
+  if (publicIpTimer) {
+    clearInterval(publicIpTimer);
   }
   server.close(() => {
     db.close();

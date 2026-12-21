@@ -3,6 +3,7 @@ import { getAuthConfig, setInitialCredentials } from '@/db/authConfig';
 import { checkLockout, clearFailures, recordFailure } from './loginLimiter';
 import { hashPassword, verifyPassword } from './password';
 import { createSession, revokeSessionToken } from './sessions';
+import { updateAdminCredentials } from './updateCredentials';
 import { authActionSchema } from './validation';
 
 export interface AuthActionContext {
@@ -25,7 +26,7 @@ function failure(status: number, error: string, retryAfterSeconds?: number): Aut
   return { status, body: { error }, retryAfterSeconds };
 }
 
-/** Handles setup, sign-in and sign-out for POST /api/auth. */
+/** Handles setup, sign-in, sign-out and credential changes for POST /api/auth. */
 export async function handleAuthAction(
   db: Db,
   rawBody: unknown,
@@ -40,6 +41,12 @@ export async function handleAuthAction(
   if (data.action === 'logout') {
     revokeSessionToken(db, ctx.sessionToken);
     return { status: 200, body: { ok: true, authenticated: false }, cookie: { kind: 'clear' } };
+  }
+
+  if (data.action === 'updateCredentials') {
+    const result = await updateAdminCredentials(db, data, ctx);
+    if (!result.ok) return failure(result.status, result.error, result.retryAfterSeconds);
+    return { status: 200, body: { ok: true, username: result.username, sessionsRevoked: result.sessionsRevoked } };
   }
 
   if (data.action === 'setup') {

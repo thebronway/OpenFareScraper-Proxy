@@ -3,6 +3,8 @@ export const PASSWORD_MIN_LENGTH = 10;
 /** A cap keeps scrypt's work per request bounded. */
 export const PASSWORD_MAX_LENGTH = 128;
 export const USERNAME_MAX_LENGTH = 64;
+/** Letters, numbers and . _ @ - only. */
+export const USERNAME_PATTERN = /^[A-Za-z0-9._@-]+$/;
 
 export interface PasswordRule {
   label: string;

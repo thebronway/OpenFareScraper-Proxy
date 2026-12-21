@@ -26,9 +26,11 @@ The admin page is served over plain HTTP. For HTTPS, put a reverse proxy on the 
 - The client address is the rightmost `X-Forwarded-For` entry, and it must also be local. The proxy must not make the admin page reachable from the internet.
 - With `X-Forwarded-Proto: https`, the session cookie is marked `Secure`.
 
-### Reset the Admin Password
+### Change or Reset the Admin Password
 
-From the host:
+To change the username or password while signed in, use **Update Username & Password** on the admin page. It needs the current password, and signs out every other session. A wrong current password counts toward the sign-in lockout.
+
+If the password is lost, reset it from the host:
 
 ```bash
 docker exec -it openfarescraper-proxy node dist/reset-password.cjs
@@ -37,6 +39,14 @@ docker exec -it openfarescraper-proxy node dist/reset-password.cjs
 It shows the username, asks for the new password twice without echoing it, then signs out every session and clears sign-in lockouts. It switches to the `node` user itself, so the database files keep their owner. Without `-t`, it reads the password and confirmation as two lines from standard input. For development, use `openfarescraper-proxy-dev`.
 
 Sign-ins lock the client address after 4 failures, for 30 seconds, doubling up to 15 minutes. A successful sign-in or a password reset clears it.
+
+### Public IP Lookup
+
+The admin page shows the public IPv4 address the relay's traffic leaves from. The relay looks it up when it starts and every 30 minutes, and the page looks it up when opened or when **Refresh IP** is pressed, at most once a minute.
+
+- `PUBLIC_IP_LOOKUP=false` turns the lookup off. The relay then never contacts the service.
+- `PUBLIC_IP_LOOKUP_URL` sets another service (default `https://api.ipify.org/?format=json`). It must be `https://` and answer with the address as plain text or as JSON such as `{"ip":"203.0.113.7"}`. An invalid value is shown on the admin page, and no lookup runs.
+- Restart the container after changing either variable.
 
 ## Core Scripts
 
@@ -79,7 +89,7 @@ Run to deploy local changes cleanly:
 
 ## Development Instance
 
-The development instance runs beside production on ports `4110` (admin) and `4111` (relay), with its own database in `data-dev/` (`docker-compose.dev.yml`). It does not read `.env`, apart from `TZ`.
+The development instance runs beside production on ports `4110` (admin) and `4111` (relay), with its own database in `data-dev/` (`docker-compose.dev.yml`). It does not read `.env`, apart from `TZ`, `PUBLIC_IP_LOOKUP` and `PUBLIC_IP_LOOKUP_URL`.
 
 - Run tests, rebuild, and restart development only:
   ```bash
@@ -144,6 +154,13 @@ curl -sS -x http://127.0.0.1:4101 https://example.com
 curl -sS -i http://127.0.0.1:4101/
 ```
 
+### Check the Public IP Lookup
+```bash
+docker logs openfarescraper-proxy 2>&1 | grep 'Public IP'
+```
+
+A failed lookup logs `[Relay] Public IP lookup failed`. The admin page shows the error.
+
 ### Watch Process Restarts
 ```bash
 docker logs -f openfarescraper-proxy 2>&1 | grep -E '\[(Entrypoint|Relay|AdminGate|Auth)\]'
@@ -152,4 +169,4 @@ docker logs -f openfarescraper-proxy 2>&1 | grep -E '\[(Entrypoint|Relay|AdminGa
 ## Data Notes
 
 - The database is `/app/data/openfarescraper-proxy.db` (override with `DATABASE_PATH`), in the `./data` volume (`./data-dev` for development).
-- It holds process heartbeats, the admin username and password hash, sessions (token hashes only) and failed sign-in records. Later versions keep the relay's private key and paired instances here, so back up the data volume from then on.
+- It holds process heartbeats, the admin username and password hash, sessions (token hashes only), failed sign-in records and the last public IP lookup. Later versions keep the relay's private key and paired instances here, so back up the data volume from then on.

@@ -79,6 +79,15 @@ export function deleteSessionByHash(db: Db, tokenHash: string): void {
   db.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').run(tokenHash);
 }
 
+/** Signs out every session except one. Returns how many were removed. */
+export function deleteOtherSessions(db: Db, keepId: number): number {
+  return db.prepare('DELETE FROM admin_sessions WHERE id != ?').run(keepId).changes;
+}
+
+export function renameSessions(db: Db, username: string): void {
+  db.prepare('UPDATE admin_sessions SET username = ?').run(username);
+}
+
 export function deleteAllSessions(db: Db): number {
   return db.prepare('DELETE FROM admin_sessions').run().changes;
 }

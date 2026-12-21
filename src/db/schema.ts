@@ -36,4 +36,13 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     locked_until INTEGER,
     last_attempt_at INTEGER NOT NULL
   )`,
+  // Single row (id = 1): the last public IP lookup. ip and checked_at keep the last success.
+  `CREATE TABLE IF NOT EXISTS public_ip_status (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    ip TEXT,
+    service_url TEXT,
+    checked_at INTEGER,
+    last_attempt_at INTEGER NOT NULL,
+    error TEXT
+  )`,
 ];

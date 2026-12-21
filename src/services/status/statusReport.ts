@@ -1,0 +1,59 @@
+import type { Db } from '@/db/index';
+import { getHeartbeat } from '@/db/heartbeats';
+import { getPublicIpStatus } from '@/db/publicIpStatus';
+import { HEARTBEAT_STALE_MS, RELAY_PROCESS_NAME, type RelayState } from '@/services/health';
+import { getLookupSettings, type PublicIpLookupSettings } from './publicIpSettings';
+
+export interface StatusReport {
+  version: string;
+  relay: {
+    status: RelayState;
+    startedAt: string | null;
+    /** Whole seconds since the relay started, while it is running. */
+    uptimeSeconds: number | null;
+    lastSeenAt: string | null;
+  };
+  publicIp: {
+    ip: string | null;
+    serviceUrl: string | null;
+    checkedAt: string | null;
+    lastAttemptAt: string;
+    error: string | null;
+  } | null;
+  lookup: PublicIpLookupSettings;
+}
+
+const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
+
+/** Builds the admin page's status: version, relay state and uptime, public IP and lookup settings. */
+export function getStatusReport(db: Db, version: string, now: number, settings: PublicIpLookupSettings = getLookupSettings()): StatusReport {
+  const heartbeat = getHeartbeat(db, RELAY_PROCESS_NAME);
+  const status: RelayState = !heartbeat
+    ? 'missing'
+    : now - heartbeat.lastSeenAt > HEARTBEAT_STALE_MS
+      ? 'stale'
+      : 'running';
+  const ip = getPublicIpStatus(db);
+  return {
+    version,
+    relay: {
+      status,
+      startedAt: iso(heartbeat?.startedAt ?? null),
+      uptimeSeconds:
+        heartbeat && status === 'running'
+          ? Math.max(0, Math.floor((now - heartbeat.startedAt) / 1000))
+          : null,
+      lastSeenAt: iso(heartbeat?.lastSeenAt ?? null),
+    },
+    publicIp: ip
+      ? {
+          ip: ip.ip,
+          serviceUrl: ip.serviceUrl,
+          checkedAt: iso(ip.checkedAt),
+          lastAttemptAt: new Date(ip.lastAttemptAt).toISOString(),
+          error: ip.error,
+        }
+      : null,
+    lookup: settings,
+  };
+}

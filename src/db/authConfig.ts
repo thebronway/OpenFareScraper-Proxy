@@ -50,3 +50,10 @@ export function replacePassword(db: Db, passwordHash: string, passwordSalt: stri
     `UPDATE auth_config SET password_hash = ?, password_salt = ?, updated_at = ? WHERE id = 1`
   ).run(passwordHash, passwordSalt, now);
 }
+
+/** Replaces the username and password. Used by the credentials card. */
+export function updateCredentials(db: Db, username: string, passwordHash: string, passwordSalt: string, now: number): void {
+  db.prepare(
+    `UPDATE auth_config SET username = ?, password_hash = ?, password_salt = ?, updated_at = ? WHERE id = 1`
+  ).run(username, passwordHash, passwordSalt, now);
+}
