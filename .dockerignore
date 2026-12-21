@@ -6,3 +6,4 @@ data-dev
 .git
 .gitignore
 .env
+.next

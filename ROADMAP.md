@@ -1,7 +1,7 @@
 # OpenFareScraper-Proxy Roadmap
 
 *Last updated: 2026-12-21*  
-*Current Version: not yet released*
+*Current Version: v0.1.0*
 
 ## Overview
 OpenFareScraper-Proxy is a small relay container that runs at another site, so OpenFareScraper's searches can use that site's internet connection. The browser stays in OpenFareScraper, and only its traffic passes through the relay. This document tracks the releases needed to build it. Each release is kept small, so it can be tested on its own before the next one starts.
@@ -9,19 +9,6 @@ OpenFareScraper-Proxy is a small relay container that runs at another site, so O
 OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later release adds the reverse direction, where the relay connects to OpenFareScraper.
 
 ## Release Roadmap
-
-### Release v0.1.0: Project Setup
-- **Nothing to Build or Test Yet**
-  - *Problem:* The project has no code, container or test tooling.
-  - *Proposed Solution:*
-    1. Create a TypeScript project with the same stack as OpenFareScraper: a Next.js admin page, SQLite through `better-sqlite3` in WAL mode, Zod and Vitest. Use Node 24 (`node:24-bookworm-slim`) and the current release of every package, including Next.js and React.
-    2. Install packages and run every command through Docker only, never on the host. Create the lockfile with `scripts/sync-lockfile.sh`.
-    3. Run two processes in one container, as FlightSentry does: the Next.js admin page on port 4100, and a separate relay process on port 4101, bundled with esbuild. `docker-entrypoint.sh` starts both and restarts the relay if it stops.
-    4. Add a multi-stage Dockerfile that runs as a non-root user, `docker-compose.yml`, and `docker-compose.dev.yml` for the development instance (`openfarescraper-proxy-dev`, ports 4110 and 4111, data in `data-dev/`).
-    5. Add `scripts/test.sh` (lockfile parity, `tsc`, Vitest), `scripts/build.sh`, `scripts/build-dev.sh` and `scripts/sync-lockfile.sh`, matching OpenFareScraper, and a `MAINTENANCE.md` covering package updates and diagnostics.
-    6. Add a `/health` endpoint that reports the version.
-    7. Add `.github/workflows/docker-publish.yml`, matching OpenFareScraper: on each `vX.Y.Z` tag, run the tests, start the container and check its health, then build `amd64` and `arm64` images and push them to Docker Hub as `thebronway/openfarescraper-proxy`. A manual run can build without pushing.
-    8. Add `.github/dependabot.yml` for monthly npm, Docker and GitHub Actions updates, matching OpenFareScraper.
 
 ### Release v0.1.1: Admin Sign-In
 - **The Host Needs a Private Admin Page**

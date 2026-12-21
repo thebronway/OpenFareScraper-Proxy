@@ -20,3 +20,8 @@ npm-debug.log*
 data/*
 !data/.gitkeep
 data-dev/
+
+# next.js
+/.next/
+next-env.d.ts
+*.tsbuildinfo

@@ -1,0 +1,20 @@
+# Development instance. Runs beside production with its own image, ports and database.
+name: openfarescraper-proxy-dev
+
+services:
+  openfarescraper-proxy-dev:
+    image: openfarescraper-proxy:dev
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: openfarescraper-proxy-dev
+    ports:
+      - "4110:4110"
+      - "4111:4111"
+    volumes:
+      - ./data-dev:/app/data
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      ADMIN_PORT: "4110"
+      RELAY_PORT: "4111"

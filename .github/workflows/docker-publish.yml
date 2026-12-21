@@ -1,0 +1,186 @@
+name: Build & Publish Multi-Arch Docker Image
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      push:
+        description: 'Push multi-arch image to Docker Hub'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: thebronway/openfarescraper-proxy
+
+jobs:
+  test:
+    name: Unit Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck TypeScript
+        run: npm run typecheck
+
+      - name: Run unit test suite
+        run: npm test
+
+      - name: Build Next.js standalone bundle and relay
+        run: npm run build
+
+  smoke-test:
+    name: Docker Container Health & Relay Smoke Test (${{ matrix.platform }})
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        # arm64 runs under QEMU, to confirm better-sqlite3 loads its arm64 binary
+        platform: [linux/amd64, linux/arm64]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up QEMU
+        if: matrix.platform == 'linux/arm64'
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build local image for smoke test
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          load: true
+          tags: openfarescraper-proxy:smoke
+          cache-from: type=gha,scope=${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
+
+      - name: Boot container, verify GET /api/health, relay refusal, and logs
+        run: |
+          mkdir -p /tmp/openfarescraper-proxy-smoke-data
+          docker run -d \
+            --name openfarescraper-proxy-smoke \
+            --platform ${{ matrix.platform }} \
+            -p 4100:4100 \
+            -p 4101:4101 \
+            -v /tmp/openfarescraper-proxy-smoke-data:/app/data \
+            -e TZ=UTC \
+            openfarescraper-proxy:smoke
+
+          HEALTH_OK=0
+          for _ in $(seq 1 60); do
+            STATUS=$(curl -s -o /tmp/health.json -w "%{http_code}" http://127.0.0.1:4100/api/health || true)
+            if [ "$STATUS" = "200" ]; then
+              echo "Health check passed (HTTP 200): $(cat /tmp/health.json)"
+              grep -q '"status":"ok"' /tmp/health.json
+              grep -q '"relay":{"status":"running"' /tmp/health.json
+              HEALTH_OK=1
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$HEALTH_OK" -ne 1 ]; then
+            echo "Health check failed after 60s (last HTTP status: ${STATUS:-none})"
+            docker logs openfarescraper-proxy-smoke
+            exit 1
+          fi
+
+          echo "Verifying the relay refuses CONNECT..."
+          if curl -s -o /dev/null -x http://127.0.0.1:4101 https://example.com; then
+            echo "Relay accepted a CONNECT request, but this version must refuse it."
+            exit 1
+          fi
+          RELAY_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4101/ || true)
+          if [ "$RELAY_STATUS" != "501" ]; then
+            echo "Expected HTTP 501 from the relay port, got ${RELAY_STATUS:-none}."
+            docker logs openfarescraper-proxy-smoke
+            exit 1
+          fi
+
+          sleep 3
+          RUNNING=$(docker inspect -f '{{.State.Running}}' openfarescraper-proxy-smoke 2>/dev/null || echo false)
+          if [ "$RUNNING" != "true" ]; then
+            echo "Container exited unexpectedly during startup stability check."
+            docker logs openfarescraper-proxy-smoke
+            exit 1
+          fi
+
+          LOGS=$(docker logs openfarescraper-proxy-smoke 2>&1 || true)
+          if echo "$LOGS" | grep -qE "MODULE_NOT_FOUND|Cannot find module|exited unexpectedly"; then
+            echo "Startup error detected in container logs:"
+            echo "$LOGS"
+            exit 1
+          fi
+
+          echo "Container health, relay refusal, and startup logs verified."
+
+      - name: Tear down smoke-test container
+        if: always()
+        run: |
+          docker rm -f openfarescraper-proxy-smoke || true
+          sudo rm -rf /tmp/openfarescraper-proxy-smoke-data /tmp/health.json
+
+  publish:
+    name: Multi-Arch Build & Push (amd64 & arm64)
+    needs: smoke-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to Docker Hub
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.push == true
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Extract Docker metadata (tags & labels)
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') || inputs.push == true }}
+
+      - name: Build and push multi-architecture Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.push == true }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
