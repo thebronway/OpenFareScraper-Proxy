@@ -6,7 +6,7 @@ The container runs three processes, started and supervised by `docker-entrypoint
 
 - **Admin gate** (`dist/admin-gate.cjs`, bundled by esbuild from `src/admin/main.ts`) on `ADMIN_PORT` (default `4100`). It checks each connection's address and forwards allowed requests to the admin server. If it exits, the container exits and Docker's restart policy starts it again.
 - **Admin server** (Next.js standalone, `server.js`) on `127.0.0.1:${ADMIN_INTERNAL_PORT}` (default `4199`), reachable only through the gate. If it exits, the container exits.
-- **Relay** (`dist/relay.cjs`, bundled by esbuild from `src/relay/main.ts`) on `RELAY_PORT` (default `4101`). If it exits, the entrypoint restarts it after 5 seconds.
+- **Relay** (`dist/relay.cjs`, bundled by esbuild from `src/relay/main.ts`) on `RELAY_PORT` (default `4101`), TLS 1.3 only. If it exits, the entrypoint restarts it after 5 seconds.
 
 Both open the same SQLite database in WAL mode. The relay records a heartbeat every 10 seconds, and `GET /api/health` on the admin port returns `503` if the database fails or the relay has not reported for 30 seconds.
 
@@ -47,6 +47,14 @@ The admin page shows the public IPv4 address the relay's traffic leaves from. Th
 - `PUBLIC_IP_LOOKUP=false` turns the lookup off. The relay then never contacts the service.
 - `PUBLIC_IP_LOOKUP_URL` sets another service (default `https://api.ipify.org/?format=json`). It must be `https://` and answer with the address as plain text or as JSON such as `{"ip":"203.0.113.7"}`. An invalid value is shown on the admin page, and no lookup runs.
 - Restart the container after changing either variable.
+
+### Relay Certificate
+
+The relay port uses a self-signed ECDSA P-256 certificate, valid for 10 years. The relay creates it on first start and keeps it, with its private key, in the `relay_certificate` table. The admin page's **Relay Certificate** card shows the SHA-256 fingerprint and dates.
+
+- **Replace Certificate** creates a new key and certificate. The relay loads it within 10 seconds, without a restart. Every paired OpenFareScraper instance must pair again, so replace it only if the private key may have been exposed, such as a copied data volume.
+- The private key stays in the database. It is never sent to the admin page or included in `GET /api/status`.
+- Losing the data volume creates a new certificate on the next start, which also means pairing again.
 
 ## Core Scripts
 
@@ -127,7 +135,7 @@ npm 11 warns that the install scripts for `better-sqlite3` and `esbuild` are "no
 `.github/workflows/docker-publish.yml` runs on each `vX.Y.Z` tag:
 
 1. Typecheck, Vitest and a full build on Node 24.
-2. A smoke test for `amd64` and `arm64` (under QEMU): start the container, check `GET /api/health` reports the relay running, check the relay port refuses `CONNECT` with `501`, and scan the logs for startup errors.
+2. A smoke test for `amd64` and `arm64` (under QEMU): start the container, check `GET /api/health` reports the relay running, check the relay port refuses `CONNECT` with `501` over TLS and gives no answer over plain HTTP, and scan the logs for startup errors.
 3. Build `amd64` and `arm64` images and push them to Docker Hub as `thebronway/openfarescraper-proxy`, tagged with the version and `latest`.
 
 A manual run (**Actions → Build & Publish Multi-Arch Docker Image → Run workflow**) builds without pushing unless **Push multi-arch image to Docker Hub** is ticked. Pushing needs the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` repository secrets.
@@ -147,12 +155,28 @@ curl -sS http://127.0.0.1:4100/api/health
 `relay.status` is `running`, `stale` (no heartbeat for 30 seconds) or `missing` (the relay has never started with this database).
 
 ### Check the Relay Refuses Traffic
-This version relays nothing. Both commands should report `501`:
+This version relays nothing. The relay's certificate is self-signed, so these commands skip curl's certificate check. Both should report `501`:
 
 ```bash
-curl -sS -x http://127.0.0.1:4101 https://example.com
-curl -sS -i http://127.0.0.1:4101/
+curl -s -o /dev/null -w "%{http_connect}\n" --proxy-insecure -x https://127.0.0.1:4101 https://example.com
+curl -sk -i https://127.0.0.1:4101/ | head -1
 ```
+
+Plain HTTP gets no answer:
+
+```bash
+curl -sS -m 5 http://127.0.0.1:4101/
+```
+
+### Check the Relay Certificate
+The fingerprint should match the admin page's Relay Certificate card:
+
+```bash
+echo | openssl s_client -connect 127.0.0.1:4101 2>/dev/null | openssl x509 -noout -fingerprint -sha256 -dates
+docker logs openfarescraper-proxy 2>&1 | grep 'TLS certificate'
+```
+
+The relay logs `Created a TLS certificate` on first start and `Loaded the TLS certificate` after that. A replacement logs `[Admin] Replaced the relay TLS certificate`, then `[Relay] Loaded the replaced TLS certificate` within 10 seconds.
 
 ### Check the Public IP Lookup
 ```bash
@@ -163,10 +187,10 @@ A failed lookup logs `[Relay] Public IP lookup failed`. The admin page shows the
 
 ### Watch Process Restarts
 ```bash
-docker logs -f openfarescraper-proxy 2>&1 | grep -E '\[(Entrypoint|Relay|AdminGate|Auth)\]'
+docker logs -f openfarescraper-proxy 2>&1 | grep -E '\[(Entrypoint|Relay|AdminGate|Admin|Auth)\]'
 ```
 
 ## Data Notes
 
 - The database is `/app/data/openfarescraper-proxy.db` (override with `DATABASE_PATH`), in the `./data` volume (`./data-dev` for development).
-- It holds process heartbeats, the admin username and password hash, sessions (token hashes only), failed sign-in records and the last public IP lookup. Later versions keep the relay's private key and paired instances here, so back up the data volume from then on.
+- It holds process heartbeats, the admin username and password hash, sessions (token hashes only), failed sign-in records, the last public IP lookup, admin page settings and the relay's TLS private key and certificate. Later versions keep paired instances here too. Back up the data volume, and keep the backup private, since it holds the private key.

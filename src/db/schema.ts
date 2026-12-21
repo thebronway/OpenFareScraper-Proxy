@@ -52,4 +52,13 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     updated_at INTEGER NOT NULL
   )`,
   `INSERT OR IGNORE INTO admin_settings (id, time_format, updated_at) VALUES (1, '12h', 0)`,
+  // Single row (id = 1): the relay port's TLS key and self-signed certificate, created on first start.
+  `CREATE TABLE IF NOT EXISTS relay_certificate (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    key_pem TEXT NOT NULL,
+    cert_pem TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  )`,
 ];

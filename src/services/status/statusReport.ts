@@ -1,6 +1,7 @@
 import type { Db } from '@/db/index';
 import { getHeartbeat } from '@/db/heartbeats';
 import { getPublicIpStatus } from '@/db/publicIpStatus';
+import { getRelayCertificate } from '@/db/relayCertificate';
 import { HEARTBEAT_STALE_MS, RELAY_PROCESS_NAME, type RelayState } from '@/services/health';
 import { getLookupSettings, type PublicIpLookupSettings } from './publicIpSettings';
 
@@ -21,11 +22,17 @@ export interface StatusReport {
     error: string | null;
   } | null;
   lookup: PublicIpLookupSettings;
+  /** The relay port's TLS certificate, or null until the relay has created one. Never includes the private key. */
+  certificate: {
+    fingerprint: string;
+    createdAt: string;
+    expiresAt: string;
+  } | null;
 }
 
 const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
 
-/** Builds the admin page's status: version, relay state and uptime, public IP and lookup settings. */
+/** Builds the admin page's status: version, relay state and uptime, public IP, lookup settings and certificate. */
 export function getStatusReport(db: Db, version: string, now: number, settings: PublicIpLookupSettings = getLookupSettings()): StatusReport {
   const heartbeat = getHeartbeat(db, RELAY_PROCESS_NAME);
   const status: RelayState = !heartbeat
@@ -34,6 +41,7 @@ export function getStatusReport(db: Db, version: string, now: number, settings: 
       ? 'stale'
       : 'running';
   const ip = getPublicIpStatus(db);
+  const certificate = getRelayCertificate(db);
   return {
     version,
     relay: {
@@ -55,5 +63,12 @@ export function getStatusReport(db: Db, version: string, now: number, settings: 
         }
       : null,
     lookup: settings,
+    certificate: certificate
+      ? {
+          fingerprint: certificate.fingerprint,
+          createdAt: new Date(certificate.createdAt).toISOString(),
+          expiresAt: new Date(certificate.expiresAt).toISOString(),
+        }
+      : null,
   };
 }

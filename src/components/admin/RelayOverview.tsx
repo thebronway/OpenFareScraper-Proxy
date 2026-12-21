@@ -1,12 +1,15 @@
 'use client';
 
+import { useState } from 'react';
 import FloatingToast from '@/components/common/FloatingToast';
 import type { TimeFormat } from '@/config/timeFormat';
 import { useToast } from '@/hooks/useToast';
 import type { StatusReport } from '@/services/status/statusReport';
 import AppVersionCard from './AppVersionCard';
 import CredentialsCard from './CredentialsCard';
+import RelayCertificateCard from './RelayCertificateCard';
 import RelayStatusCard from './RelayStatusCard';
+import ReplaceCertificateModal from './ReplaceCertificateModal';
 import TimezoneCard from './TimezoneCard';
 import { useRelayStatus, type ActionResult } from './useRelayStatus';
 import { useTimeFormat } from './useTimeFormat';
@@ -27,9 +30,10 @@ function refreshToast(result: ActionResult): { message: string; type: 'success' 
   return { message: 'The public IP lookup is off.', type: 'success' };
 }
 
-/** The signed-in page: relay status, version, timezone and the admin credentials. */
+/** The signed-in page: relay status, certificate, version, timezone and the admin credentials. */
 export default function RelayOverview({ initialReport, timezone, initialTimeFormat, username }: Props) {
-  const { report, refreshing, refreshPublicIp } = useRelayStatus(initialReport);
+  const { report, refreshing, refreshPublicIp, replacing, replaceCertificate } = useRelayStatus(initialReport);
+  const [confirmReplace, setConfirmReplace] = useState(false);
   const { timeFormat, saving, saveTimeFormat } = useTimeFormat(initialTimeFormat);
   const { toast, showToast, dismissToast, pauseToastTimer, resumeToastTimer } = useToast();
 
@@ -37,6 +41,12 @@ export default function RelayOverview({ initialReport, timezone, initialTimeForm
     const result = await refreshPublicIp();
     const { message, type } = result.ok ? refreshToast(result) : { message: result.error ?? 'The refresh failed.', type: 'error' as const };
     showToast(message, type);
+  };
+
+  const handleReplaceCertificate = async () => {
+    const result = await replaceCertificate();
+    setConfirmReplace(false);
+    showToast(result.ok ? 'Certificate replaced. Paired instances must pair again.' : (result.error ?? 'The certificate was not replaced.'), result.ok ? 'success' : 'error');
   };
 
   const handleTimeFormatChange = async (next: TimeFormat) => {
@@ -50,10 +60,24 @@ export default function RelayOverview({ initialReport, timezone, initialTimeForm
       <h1 className="text-2xl font-bold text-slate-100">Dashboard</h1>
 
       <RelayStatusCard report={report} timezone={timezone} timeFormat={timeFormat} refreshing={refreshing} onRefresh={() => void handleRefresh()} />
+      <RelayCertificateCard
+        certificate={report.certificate}
+        timezone={timezone}
+        timeFormat={timeFormat}
+        replacing={replacing}
+        onReplace={() => setConfirmReplace(true)}
+        onCopied={showToast}
+      />
       <AppVersionCard version={report.version} />
       <TimezoneCard timezone={timezone} timeFormat={timeFormat} saving={saving} onTimeFormatChange={(next) => void handleTimeFormatChange(next)} />
       <CredentialsCard username={username} onSaved={(message) => showToast(message, 'success')} onError={(message) => showToast(message, 'error')} />
 
+      <ReplaceCertificateModal
+        isOpen={confirmReplace}
+        replacing={replacing}
+        onConfirm={() => void handleReplaceCertificate()}
+        onCancel={() => setConfirmReplace(false)}
+      />
       <FloatingToast toast={toast} onDismiss={dismissToast} onPause={pauseToastTimer} onResume={resumeToastTimer} />
     </div>
   );

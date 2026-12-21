@@ -109,14 +109,23 @@ jobs:
             exit 1
           fi
 
-          echo "Verifying the relay refuses CONNECT..."
-          if curl -s -o /dev/null -x http://127.0.0.1:4101 https://example.com; then
+          echo "Verifying the relay refuses CONNECT over TLS..."
+          # The relay's certificate is self-signed, so curl skips verification here
+          if curl -s -o /dev/null --proxy-insecure -x https://127.0.0.1:4101 https://example.com; then
             echo "Relay accepted a CONNECT request, but this version must refuse it."
             exit 1
           fi
-          RELAY_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:4101/ || true)
+          RELAY_STATUS=$(curl -sk -o /dev/null -w "%{http_code}" https://127.0.0.1:4101/ || true)
           if [ "$RELAY_STATUS" != "501" ]; then
-            echo "Expected HTTP 501 from the relay port, got ${RELAY_STATUS:-none}."
+            echo "Expected HTTP 501 from the relay port over TLS, got ${RELAY_STATUS:-none}."
+            docker logs openfarescraper-proxy-smoke
+            exit 1
+          fi
+
+          echo "Verifying the relay port refuses plain HTTP..."
+          PLAIN_STATUS=$(curl -s -o /dev/null -m 5 -w "%{http_code}" http://127.0.0.1:4101/ || true)
+          if [ "$PLAIN_STATUS" != "000" ]; then
+            echo "Expected no HTTP response from the relay port without TLS, got ${PLAIN_STATUS}."
             docker logs openfarescraper-proxy-smoke
             exit 1
           fi

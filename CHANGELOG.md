@@ -1,9 +1,21 @@
 # OpenFareScraper-Proxy Changelog
 
 *Last updated: 2026-12-21*  
-*Current Version: v0.1.3*
+*Current Version: v0.1.4*
 
 ## Changelog
+
+### Release v0.1.4
+- The relay port accepts TLS 1.3 only. On first start the relay creates a self-signed certificate (ECDSA P-256, SHA-256, `CN=OpenFareScraper-Proxy`, valid 10 years, starting an hour early to allow for clock differences) with `@peculiar/x509` and `reflect-metadata`, and keeps it in the database. It still answers every request with `501`. Plain HTTP connections to the relay port get no answer.
+- Added the `relay_certificate` table, holding the private key, certificate, SHA-256 fingerprint and dates.
+- The relay reloads the certificate with `server.setSecureContext()` within 10 seconds of a change, without a restart. Open connections keep the old one until they close.
+- Added a **Relay Certificate** card to the admin page: the SHA-256 fingerprint with a **Copy** button, and the created and expiry dates. Over plain HTTP, where browsers block the clipboard, Copy selects the fingerprint instead.
+- Added **Replace Certificate**, behind a confirmation dialog that warns every paired instance must pair again. The dialog uses OpenFareScraper's `ModalShell`.
+- Added `POST /api/certificate`, for signed-in sessions only, taking `{"action": "replace"}`, with the same same-origin and JSON checks and 4 KB body limit as `/api/status`. `GET /api/status` now includes the certificate's fingerprint and dates, never the key.
+- Confirmed that OpenFareScraper's proxy forwarder (`proxy-chain` 3) can reach the relay through its own `https.Agent`, pinning the relay's fingerprint and sending a client certificate. `proxy-chain` is a development dependency, used by this test only.
+- The publish workflow's smoke test checks the `501` over TLS and checks that plain HTTP gets no answer.
+- Added a "How the Relay Is Secured" section to the README.
+- Added unit tests for certificate creation, storage, replacement and reload, the TLS relay, the certificate action and route, and the `proxy-chain` connection.
 
 ### Release v0.1.3
 - The admin page heading is now **Dashboard**, without the helper text.

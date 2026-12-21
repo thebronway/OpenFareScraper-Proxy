@@ -14,8 +14,11 @@ export interface ActionResult {
   error?: string;
 }
 
-async function postAction(body: unknown): Promise<{ ok: boolean; data: { outcome?: RefreshOutcome; report?: StatusReport; error?: string } }> {
-  const res = await fetch('/api/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+async function postAction(
+  url: '/api/status' | '/api/certificate',
+  body: unknown
+): Promise<{ ok: boolean; data: { outcome?: RefreshOutcome; report?: StatusReport; error?: string } }> {
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   return { ok: res.ok, data: await res.json() };
 }
 
@@ -23,6 +26,7 @@ async function postAction(body: unknown): Promise<{ ok: boolean; data: { outcome
 export function useRelayStatus(initialReport: StatusReport) {
   const [report, setReport] = useState(initialReport);
   const [refreshing, setRefreshing] = useState(false);
+  const [replacing, setReplacing] = useState(false);
   const busyRef = useRef(refreshing);
   useEffect(() => {
     busyRef.current = refreshing;
@@ -45,13 +49,26 @@ export function useRelayStatus(initialReport: StatusReport) {
   const refreshPublicIp = useCallback(async (): Promise<ActionResult> => {
     setRefreshing(true);
     try {
-      const { ok, data } = await postAction({ action: 'refreshPublicIp' });
+      const { ok, data } = await postAction('/api/status', { action: 'refreshPublicIp' });
       if (data.report) setReport(data.report);
       return ok ? { ok, outcome: data.outcome, report: data.report } : { ok, error: data.error ?? 'The request failed.' };
     } catch {
       return { ok: false, error: 'Network error. Check the connection to the relay.' };
     } finally {
       setRefreshing(false);
+    }
+  }, []);
+
+  const replaceCertificate = useCallback(async (): Promise<ActionResult> => {
+    setReplacing(true);
+    try {
+      const { ok, data } = await postAction('/api/certificate', { action: 'replace' });
+      if (data.report) setReport(data.report);
+      return ok ? { ok, report: data.report } : { ok, error: data.error ?? 'The certificate was not replaced.' };
+    } catch {
+      return { ok: false, error: 'Network error. Check the connection to the relay.' };
+    } finally {
+      setReplacing(false);
     }
   }, []);
 
@@ -68,5 +85,5 @@ export function useRelayStatus(initialReport: StatusReport) {
     };
   }, [poll, refreshPublicIp]);
 
-  return { report, refreshing, refreshPublicIp };
+  return { report, refreshing, refreshPublicIp, replacing, replaceCertificate };
 }

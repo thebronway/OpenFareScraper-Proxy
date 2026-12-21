@@ -1,9 +1,12 @@
+import type https from 'node:https';
 import { DEFAULT_RELAY_PORT, parsePort } from '@/config/env';
 import { getDb } from '@/db/index';
 import { recordHeartbeat } from '@/db/heartbeats';
 import { HEARTBEAT_INTERVAL_MS, RELAY_PROCESS_NAME } from '@/services/health';
 import { PUBLIC_IP_REFRESH_INTERVAL_MS, refreshPublicIp } from '@/services/status/publicIpRefresh';
+import { ensureRelayCertificate } from '@/services/tls/relayCertificate';
 import { APP_VERSION } from '@/version';
+import { reloadCertificateIfChanged } from './certificateReload';
 import { createRelayServer } from './server';
 
 const port = parsePort(process.env.RELAY_PORT, DEFAULT_RELAY_PORT, 'RELAY_PORT');
@@ -33,20 +36,45 @@ function refreshIp(): void {
     .catch((error) => console.error('[Relay] Public IP refresh error:', error));
 }
 
-const server = createRelayServer();
+let server: https.Server | undefined;
 let heartbeatTimer: NodeJS.Timeout | undefined;
 let publicIpTimer: NodeJS.Timeout | undefined;
 
-server.listen(port, host, () => {
-  console.log(`[Relay] OpenFareScraper-Proxy v${APP_VERSION} relay listening on ${host}:${port}`);
-  beat();
-  heartbeatTimer = setInterval(beat, HEARTBEAT_INTERVAL_MS);
-  refreshIp();
-  publicIpTimer = setInterval(refreshIp, PUBLIC_IP_REFRESH_INTERVAL_MS);
-});
+async function start(): Promise<void> {
+  const { certificate, created } = await ensureRelayCertificate(db, Date.now());
+  console.log(
+    `[Relay] ${created ? 'Created a TLS certificate' : 'Loaded the TLS certificate'} (SHA-256 ${certificate.fingerprint})`
+  );
+  let fingerprint = certificate.fingerprint;
+  const relay = createRelayServer(certificate);
+  server = relay;
 
-server.on('error', (error) => {
-  console.error('[Relay] Server error:', error);
+  // The heartbeat also picks up a certificate replaced from the admin page
+  const tick = (): void => {
+    beat();
+    try {
+      fingerprint = reloadCertificateIfChanged(db, relay, fingerprint);
+    } catch (error) {
+      console.error('[Relay] Failed to load the replaced TLS certificate:', error);
+    }
+  };
+
+  relay.on('error', (error) => {
+    console.error('[Relay] Server error:', error);
+    process.exit(1);
+  });
+
+  relay.listen(port, host, () => {
+    console.log(`[Relay] OpenFareScraper-Proxy v${APP_VERSION} relay listening on ${host}:${port} (TLS)`);
+    beat();
+    heartbeatTimer = setInterval(tick, HEARTBEAT_INTERVAL_MS);
+    refreshIp();
+    publicIpTimer = setInterval(refreshIp, PUBLIC_IP_REFRESH_INTERVAL_MS);
+  });
+}
+
+start().catch((error) => {
+  console.error('[Relay] Failed to start:', error);
   process.exit(1);
 });
 
@@ -57,6 +85,10 @@ function shutdown(signal: string): void {
   }
   if (publicIpTimer) {
     clearInterval(publicIpTimer);
+  }
+  if (!server) {
+    db.close();
+    process.exit(0);
   }
   server.close(() => {
     db.close();

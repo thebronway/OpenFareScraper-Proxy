@@ -1,5 +1,6 @@
-import http from 'node:http';
+import https from 'node:https';
 import type { Duplex } from 'node:stream';
+import type { SecureContextOptions } from 'node:tls';
 
 export const NOT_IMPLEMENTED_MESSAGE =
   'OpenFareScraper-Proxy does not relay traffic in this version.';
@@ -16,12 +17,28 @@ function rejectRawSocket(socket: Duplex, statusLine: string, message: string): v
   );
 }
 
+export interface RelayCredentials {
+  keyPem: string;
+  certPem: string;
+}
+
+/** Client certificate options. Normal running sets none until pairing (v0.1.5); tests use them to read the client certificate. */
+export type RelayClientCertOptions = Pick<https.ServerOptions, 'requestCert' | 'rejectUnauthorized' | 'ca'>;
+
 /**
- * Creates the relay listener. It forwards nothing yet: every request, CONNECT and
+ * TLS settings for the relay port, used at start and by setSecureContext() when the certificate changes.
+ * Both ends are Node.js, so only TLS 1.3 is accepted.
+ */
+export function relaySecureContextOptions(credentials: RelayCredentials): SecureContextOptions {
+  return { key: credentials.keyPem, cert: credentials.certPem, minVersion: 'TLSv1.3' };
+}
+
+/**
+ * Creates the relay listener, on TLS only. It forwards nothing yet: every request, CONNECT and
  * upgrade is answered with 501 and the connection is closed.
  */
-export function createRelayServer(): http.Server {
-  const server = http.createServer((req, res) => {
+export function createRelayServer(credentials: RelayCredentials, clientCert: RelayClientCertOptions = {}): https.Server {
+  const server = https.createServer({ ...relaySecureContextOptions(credentials), ...clientCert }, (req, res) => {
     res.writeHead(501, {
       Connection: 'close',
       'Content-Type': 'text/plain; charset=utf-8',

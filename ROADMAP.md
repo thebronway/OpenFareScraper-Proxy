@@ -1,7 +1,7 @@
 # OpenFareScraper-Proxy Roadmap
 
 *Last updated: 2026-12-21*  
-*Current Version: v0.1.3*
+*Current Version: v0.1.4*
 
 ## Overview
 OpenFareScraper-Proxy is a small relay container that runs at another site, so OpenFareScraper's searches can use that site's internet connection. The browser stays in OpenFareScraper, and only its traffic passes through the relay. This document tracks the releases needed to build it. Each release is kept small, so it can be tested on its own before the next one starts.
@@ -9,14 +9,6 @@ OpenFareScraper-Proxy is a small relay container that runs at another site, so O
 OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later release adds the reverse direction, where the relay connects to OpenFareScraper.
 
 ## Release Roadmap
-
-### Release v0.1.4: Encrypted Relay Port
-- **Relay Traffic Must Be Encrypted**
-  - *Problem:* Traffic between OpenFareScraper and the relay must not be readable or alterable in transit.
-  - *Proposed Solution:*
-    1. Generate a self-signed TLS certificate on first start, with an ECDSA P-256 key and 10-year validity, and keep it in the data volume. Choose the certificate library at the start of this release.
-    2. Show the certificate fingerprint on the admin page, with a button to replace the certificate. Warn that replacing it means every paired instance must pair again.
-    3. Confirm with a test that OpenFareScraper's proxy forwarder (`proxy-chain`) can connect to the relay through its own `https.Agent`, pinning the relay's fingerprint and sending a client certificate. If it cannot, decide how OpenFareScraper will connect before starting v0.1.5.
 
 ### Release v0.1.5: Pairing Codes
 - **Connecting OpenFareScraper Needs a Safe, Simple Setup**
