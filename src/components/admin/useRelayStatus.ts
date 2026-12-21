@@ -6,6 +6,8 @@ import type { StatusReport } from '@/services/status/statusReport';
 
 /** How often the open page reads the status. */
 export const STATUS_POLL_INTERVAL_MS = 30_000;
+/** While a pairing code is active, so a new pairing shows within seconds. */
+export const PAIRING_POLL_INTERVAL_MS = 3_000;
 
 export interface ActionResult {
   ok: boolean;
@@ -14,10 +16,16 @@ export interface ActionResult {
   error?: string;
 }
 
+/** A pairing code as created, held only in this page's memory: the server keeps just its secret's hash. */
+export interface NewPairingCode {
+  code: string;
+  expiresAt: string;
+}
+
 async function postAction(
-  url: '/api/status' | '/api/certificate',
+  url: '/api/status' | '/api/certificate' | '/api/pairing',
   body: unknown
-): Promise<{ ok: boolean; data: { outcome?: RefreshOutcome; report?: StatusReport; error?: string } }> {
+): Promise<{ ok: boolean; data: { outcome?: RefreshOutcome; report?: StatusReport; error?: string; code?: string; expiresAt?: string } }> {
   const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   return { ok: res.ok, data: await res.json() };
 }
@@ -27,6 +35,8 @@ export function useRelayStatus(initialReport: StatusReport) {
   const [report, setReport] = useState(initialReport);
   const [refreshing, setRefreshing] = useState(false);
   const [replacing, setReplacing] = useState(false);
+  const [pairingBusy, setPairingBusy] = useState(false);
+  const [newCode, setNewCode] = useState<NewPairingCode | null>(null);
   const busyRef = useRef(refreshing);
   useEffect(() => {
     busyRef.current = refreshing;
@@ -72,9 +82,44 @@ export function useRelayStatus(initialReport: StatusReport) {
     }
   }, []);
 
+  const createPairingCode = useCallback(async (instanceName: string, address: string): Promise<ActionResult> => {
+    setPairingBusy(true);
+    try {
+      const { ok, data } = await postAction('/api/pairing', { action: 'createCode', instanceName, address });
+      if (data.report) setReport(data.report);
+      if (ok && data.code && data.expiresAt) {
+        setNewCode({ code: data.code, expiresAt: data.expiresAt });
+        return { ok, report: data.report };
+      }
+      return { ok: false, error: data.error ?? 'The pairing code was not created.' };
+    } catch {
+      return { ok: false, error: 'Network error. Check the connection to the relay.' };
+    } finally {
+      setPairingBusy(false);
+    }
+  }, []);
+
+  const cancelPairingCode = useCallback(async (): Promise<ActionResult> => {
+    setPairingBusy(true);
+    try {
+      const { ok, data } = await postAction('/api/pairing', { action: 'cancelCode' });
+      if (data.report) setReport(data.report);
+      if (ok) setNewCode(null);
+      return ok ? { ok, report: data.report } : { ok, error: data.error ?? 'The pairing code was not cancelled.' };
+    } catch {
+      return { ok: false, error: 'Network error. Check the connection to the relay.' };
+    } finally {
+      setPairingBusy(false);
+    }
+  }, []);
+
   useEffect(() => {
     void refreshPublicIp();
-    const timer = setInterval(() => void poll(), STATUS_POLL_INTERVAL_MS);
+  }, [refreshPublicIp]);
+
+  const pairingActive = report.pairing.code?.state === 'active';
+  useEffect(() => {
+    const timer = setInterval(() => void poll(), pairingActive ? PAIRING_POLL_INTERVAL_MS : STATUS_POLL_INTERVAL_MS);
     const onVisible = () => {
       if (document.visibilityState === 'visible') void poll();
     };
@@ -83,7 +128,21 @@ export function useRelayStatus(initialReport: StatusReport) {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [poll, refreshPublicIp]);
+  }, [poll, pairingActive]);
 
-  return { report, refreshing, refreshPublicIp, replacing, replaceCertificate };
+  // Show the code only while the server still holds it as the active one
+  const visibleCode =
+    newCode && pairingActive && report.pairing.code?.expiresAt === newCode.expiresAt ? newCode : null;
+
+  return {
+    report,
+    refreshing,
+    refreshPublicIp,
+    replacing,
+    replaceCertificate,
+    pairingBusy,
+    newCode: visibleCode,
+    createPairingCode,
+    cancelPairingCode,
+  };
 }

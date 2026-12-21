@@ -1,4 +1,6 @@
 import type { Db } from '@/db/index';
+import { deleteAllPairedInstances } from '@/db/pairedInstances';
+import { deletePairingCode } from '@/db/pairingCode';
 import {
   getRelayCertificate,
   insertRelayCertificateIfMissing,
@@ -25,13 +27,20 @@ export async function ensureRelayCertificate(
   return { certificate: stored, created: stored.fingerprint === generated.fingerprint };
 }
 
-/** Creates a new key and certificate and stores it in place of the current one. Every paired instance must pair again. */
+/**
+ * Creates a new key and certificate and stores it in place of the current one. Paired instances pin the old
+ * fingerprint, so they are removed with any pairing code and every instance must pair again.
+ */
 export async function replaceRelayCertificateNow(
   db: Db,
   now: number,
   generate: (now: number) => Promise<GeneratedCertificate> = generateRelayCertificate
 ): Promise<RelayCertificate> {
   const generated = await generate(now);
-  replaceRelayCertificate(db, generated);
+  db.transaction(() => {
+    replaceRelayCertificate(db, generated);
+    deleteAllPairedInstances(db);
+    deletePairingCode(db);
+  })();
   return generated;
 }

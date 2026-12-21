@@ -115,9 +115,10 @@ jobs:
             echo "Relay accepted a CONNECT request, but this version must refuse it."
             exit 1
           fi
-          RELAY_STATUS=$(curl -sk -o /dev/null -w "%{http_code}" https://127.0.0.1:4101/ || true)
-          if [ "$RELAY_STATUS" != "501" ]; then
-            echo "Expected HTTP 501 from the relay port over TLS, got ${RELAY_STATUS:-none}."
+          # Without a paired client certificate the relay closes the connection after the handshake, without answering
+          RELAY_STATUS=$(curl -sk -o /dev/null -m 5 -w "%{http_code}" https://127.0.0.1:4101/ || true)
+          if [ "$RELAY_STATUS" != "000" ]; then
+            echo "Expected no HTTP response over TLS without a paired client certificate, got ${RELAY_STATUS}."
             docker logs openfarescraper-proxy-smoke
             exit 1
           fi

@@ -1,9 +1,25 @@
 # OpenFareScraper-Proxy Changelog
 
 *Last updated: 2026-12-21*  
-*Current Version: v0.1.4*
+*Current Version: v0.1.5*
 
 ## Changelog
+
+### Release v0.1.5
+- Added pairing codes. **Create Pairing Code** on the admin page takes an instance name and the address OpenFareScraper uses to reach the relay, and returns one `ofsp1:` string holding that address, the relay's certificate fingerprint and a one-time secret. The code is shown once and only the secret's SHA-256 hash is kept. It expires after 15 minutes, works once, stops working after 5 wrong secrets, and is replaced by the next code. **Cancel Code** ends it early.
+- The address field starts as the public IP address and relay port. The roadmap planned the detected local IP address, but in a bridge-networked container that is a Docker-internal address OpenFareScraper cannot reach. The address is saved with each code.
+- The relay port asks every client for a certificate and trusts only paired ones, checked by the TLS trusted list and by fingerprint. A connection without one is closed straight after the TLS handshake, without an answer. While a code is active, such a connection may send one `POST /pair` with `{"secret": "..."}`, presenting the new client certificate in the handshake, which proves it holds the private key. Every other request on it gets `404`, and `CONNECT` gets `403`.
+- The roadmap planned refusing unknown clients during the handshake. Pairing on the same port needs the handshake to finish first, and the alternatives were a second port or an undocumented server setting.
+- A client certificate must be self-signed ECDSA P-256 and currently valid. Up to 10 instances can be paired, each with its own name (unique, ignoring case) and certificate. Pairing requests are limited to 10 per source address every 10 minutes, answered with `429` and `Retry-After`.
+- The relay reloads its trusted list with `server.setSecureContext()` straight after a pairing, and on each heartbeat when the list changes. Paired connections still get `501`: the relay forwards nothing yet.
+- Replacing the relay certificate now also removes every paired instance and any active code, since they pin the old fingerprint.
+- Added **Paired Instances** (name, client certificate fingerprint, paired date and certificate expiry, with "N of 10") and **Pair an Instance** cards. The page checks status every 3 seconds while a code is active, and shows a message when an instance pairs.
+- The Relay Status card's **Version** tile is now **Paired Instances**, with the active code's expiry. The version stays on the Application Version card.
+- Added `POST /api/pairing`, for signed-in sessions only, with the actions `createCode` (`instanceName`, `address`) and `cancelCode`, and the same same-origin and JSON checks and 4 KB body limit as `/api/status`. `GET /api/status` now includes `pairing`: paired instances, the saved and suggested address, and the latest code without its secret.
+- Added the `paired_instances`, `pairing_code` and `relay_endpoint` tables.
+- Added `scripts/probe-pairing.sh`, which acts as OpenFareScraper: it pairs with a code, then checks that the paired certificate gets `501` and a connection without one is closed. Its key is kept in `.probe/`, which git and Docker ignore.
+- The publish workflow's smoke test now expects no answer over TLS without a paired client certificate.
+- Added unit tests for the code format, code storage and redeeming, client certificate checks, address and name rules, the rate limit, pairing over the relay port, trusted-list reload, the pairing actions and route, and the countdown.
 
 ### Release v0.1.4
 - The relay port accepts TLS 1.3 only. On first start the relay creates a self-signed certificate (ECDSA P-256, SHA-256, `CN=OpenFareScraper-Proxy`, valid 10 years, starting an hour early to allow for clock differences) with `@peculiar/x509` and `reflect-metadata`, and keeps it in the database. It still answers every request with `501`. Plain HTTP connections to the relay port get no answer.

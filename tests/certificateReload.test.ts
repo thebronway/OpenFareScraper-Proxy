@@ -4,8 +4,9 @@ import tls from 'node:tls';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type Db } from '@/db/index';
 import { insertRelayCertificateIfMissing } from '@/db/relayCertificate';
-import { reloadCertificateIfChanged } from '@/relay/certificateReload';
-import { createRelayServer } from '@/relay/server';
+import { insertPairedInstance } from '@/db/pairedInstances';
+import { currentSecureContextState, reloadSecureContextIfChanged } from '@/relay/certificateReload';
+import { createRelayServer, type RelayAccess } from '@/relay/server';
 import { generateRelayCertificate, type GeneratedCertificate } from '@/services/tls/certificateGenerator';
 
 let first: GeneratedCertificate;
@@ -38,6 +39,7 @@ function storeOnly(database: Db, certificate: GeneratedCertificate): void {
 async function servedFingerprint(port: number): Promise<string> {
   return new Promise((resolve, reject) => {
     const socket = tls.connect({ host: '127.0.0.1', port, rejectUnauthorized: false }, () => {
+      // Read before the relay closes this connection, which has no client certificate
       resolve(socket.getPeerCertificate().fingerprint256);
       socket.destroy();
     });
@@ -45,34 +47,54 @@ async function servedFingerprint(port: number): Promise<string> {
   });
 }
 
-describe('reloadCertificateIfChanged', () => {
-  it('leaves the server alone when the fingerprint is unchanged', () => {
+const closedAccess: RelayAccess = {
+  isPaired: () => false,
+  isPairingOpen: () => false,
+  pairingRetryAfter: () => 0,
+  pair: () => ({ status: 410, body: {} }),
+};
+
+describe('reloadSecureContextIfChanged', () => {
+  it('leaves the server alone when the fingerprint and paired instances are unchanged', () => {
     db = openDatabase(':memory:');
     storeOnly(db, first);
     const fakeServer = { setSecureContext: vi.fn() } as unknown as https.Server;
-    expect(reloadCertificateIfChanged(db, fakeServer, first.fingerprint)).toBe(first.fingerprint);
+    const state = currentSecureContextState(db, first.fingerprint);
+    expect(reloadSecureContextIfChanged(db, fakeServer, state)).toBe(state);
     expect(fakeServer.setSecureContext).not.toHaveBeenCalled();
   });
 
   it('leaves the server alone when nothing is stored', () => {
     db = openDatabase(':memory:');
     const fakeServer = { setSecureContext: vi.fn() } as unknown as https.Server;
-    expect(reloadCertificateIfChanged(db, fakeServer, first.fingerprint)).toBe(first.fingerprint);
+    const state = { fingerprint: first.fingerprint, trusted: '' };
+    expect(reloadSecureContextIfChanged(db, fakeServer, state)).toBe(state);
     expect(fakeServer.setSecureContext).not.toHaveBeenCalled();
+  });
+
+  it('reloads the trusted list when a paired instance is added', () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    db = openDatabase(':memory:');
+    storeOnly(db, first);
+    const fakeServer = { setSecureContext: vi.fn() } as unknown as https.Server;
+    const before = currentSecureContextState(db, first.fingerprint);
+    insertPairedInstance(db, { name: 'Dev', certPem: second.certPem, fingerprint: second.fingerprint, pairedAt: 1, expiresAt: 2 });
+    expect(reloadSecureContextIfChanged(db, fakeServer, before)).toEqual({ fingerprint: first.fingerprint, trusted: second.fingerprint });
+    expect(fakeServer.setSecureContext).toHaveBeenCalledWith(expect.objectContaining({ ca: [second.certPem] }));
   });
 
   it('serves a replaced certificate to new connections', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     db = openDatabase(':memory:');
     storeOnly(db, first);
-    const relay = createRelayServer(first);
+    const relay = createRelayServer(first, closedAccess);
     server = relay;
     await new Promise<void>((resolve) => relay.listen(0, '127.0.0.1', resolve));
     const { port } = relay.address() as AddressInfo;
     expect(await servedFingerprint(port)).toBe(first.fingerprint);
 
     storeOnly(db, second);
-    expect(reloadCertificateIfChanged(db, relay, first.fingerprint)).toBe(second.fingerprint);
+    expect(reloadSecureContextIfChanged(db, relay, currentSecureContextState(db, first.fingerprint)).fingerprint).toBe(second.fingerprint);
     expect(await servedFingerprint(port)).toBe(second.fingerprint);
   });
 });

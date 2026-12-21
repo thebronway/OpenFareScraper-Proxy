@@ -25,3 +25,6 @@ data-dev/
 /.next/
 next-env.d.ts
 *.tsbuildinfo
+
+# Pairing probe identity
+/.probe/

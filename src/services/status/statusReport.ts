@@ -3,6 +3,7 @@ import { getHeartbeat } from '@/db/heartbeats';
 import { getPublicIpStatus } from '@/db/publicIpStatus';
 import { getRelayCertificate } from '@/db/relayCertificate';
 import { HEARTBEAT_STALE_MS, RELAY_PROCESS_NAME, type RelayState } from '@/services/health';
+import { getPairingStatus, type PairingStatus } from '@/services/pairing/pairingStatus';
 import { getLookupSettings, type PublicIpLookupSettings } from './publicIpSettings';
 
 export interface StatusReport {
@@ -28,11 +29,13 @@ export interface StatusReport {
     createdAt: string;
     expiresAt: string;
   } | null;
+  /** Paired instances, the latest pairing code without its secret, and the relay address. */
+  pairing: PairingStatus;
 }
 
 const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
 
-/** Builds the admin page's status: version, relay state and uptime, public IP, lookup settings and certificate. */
+/** Builds the admin page's status: version, relay state and uptime, public IP, lookup settings, certificate and pairing. */
 export function getStatusReport(db: Db, version: string, now: number, settings: PublicIpLookupSettings = getLookupSettings()): StatusReport {
   const heartbeat = getHeartbeat(db, RELAY_PROCESS_NAME);
   const status: RelayState = !heartbeat
@@ -70,5 +73,6 @@ export function getStatusReport(db: Db, version: string, now: number, settings: 
           expiresAt: new Date(certificate.expiresAt).toISOString(),
         }
       : null,
+    pairing: getPairingStatus(db, now),
   };
 }

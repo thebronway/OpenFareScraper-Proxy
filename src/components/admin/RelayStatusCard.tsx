@@ -30,11 +30,13 @@ function StatTile({ label, value, detail }: { label: string; value: ReactNode; d
   );
 }
 
-/** Version, relay state and uptime, and the public IP address the relay's traffic leaves from. */
+/** Relay state and uptime, paired instances, and the public IP address the relay's traffic leaves from. */
 export default function RelayStatusCard({ report, timezone, timeFormat, refreshing, onRefresh }: Props) {
   const state = RELAY_STATE[report.relay.status];
   const { lookup, publicIp } = report;
   const host = lookupHost(publicIp?.serviceUrl ?? null);
+  const { pairing } = report;
+  const pairingCode = pairing.code?.state === 'active' ? pairing.code : null;
 
   let ipValue: ReactNode;
   let ipDetail: ReactNode;
@@ -72,7 +74,17 @@ export default function RelayStatusCard({ report, timezone, timeFormat, refreshi
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <StatTile label="Version" value={<span className="font-mono">v{report.version}</span>} detail="OpenFareScraper-Proxy" />
+        <StatTile
+          label="Paired Instances"
+          value={`${pairing.instances.length} of ${pairing.maxInstances}`}
+          detail={
+            pairingCode
+              ? `Pairing code for ${pairingCode.instanceName} active until ${formatTimestamp(pairingCode.expiresAt, timezone, timeFormat)}`
+              : pairing.instances.length === 0
+                ? 'None yet. Create a pairing code below.'
+                : 'Trusted on the relay port by their client certificate.'
+          }
+        />
         <StatTile
           label="Relay Uptime"
           value={report.relay.uptimeSeconds === null ? <span className="text-gunmetal-muted">—</span> : formatUptime(report.relay.uptimeSeconds)}
@@ -98,7 +110,7 @@ export default function RelayStatusCard({ report, timezone, timeFormat, refreshi
       )}
 
       <p className="text-xs text-gunmetal-muted leading-relaxed">
-        The relay refuses all traffic for now. Pairing with OpenFareScraper and relaying arrive in later releases.
+        Paired instances can connect, but the relay does not forward their traffic yet. Relaying arrives in a later release.
       </p>
     </section>
   );

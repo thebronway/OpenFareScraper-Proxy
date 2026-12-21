@@ -1,7 +1,7 @@
 # OpenFareScraper-Proxy Roadmap
 
 *Last updated: 2026-12-21*  
-*Current Version: v0.1.4*
+*Current Version: v0.1.5*
 
 ## Overview
 OpenFareScraper-Proxy is a small relay container that runs at another site, so OpenFareScraper's searches can use that site's internet connection. The browser stays in OpenFareScraper, and only its traffic passes through the relay. This document tracks the releases needed to build it. Each release is kept small, so it can be tested on its own before the next one starts.
@@ -9,19 +9,6 @@ OpenFareScraper-Proxy is a small relay container that runs at another site, so O
 OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later release adds the reverse direction, where the relay connects to OpenFareScraper.
 
 ## Release Roadmap
-
-### Release v0.1.5: Pairing Codes
-- **Connecting OpenFareScraper Needs a Safe, Simple Setup**
-  - *Problem:* Copying addresses, secrets and fingerprints by hand is error-prone, and a reusable password sent with every connection could be captured.
-  - *Proposed Solution:*
-    1. Identify each paired OpenFareScraper instance by a client certificate (mutual TLS). OpenFareScraper creates its own key pair (ECDSA P-256, 10-year validity), and the private key never leaves it.
-    2. Ask the host for the address OpenFareScraper will use to reach the relay, such as a VPN address or a public name with a forwarded port, filled in with the detected local IP address.
-    3. Create pairing codes on the admin page, as one string starting with `ofsp1:`. Each code holds the relay's address, certificate fingerprint and a one-time secret, expires after 15 minutes, works once, and stops working after 5 failed attempts.
-    4. While a code is active, accept one pairing request without a client certificate. OpenFareScraper checks the relay's fingerprint, then sends the one-time secret and its certificate. At all other times, close connections without a paired certificate straight away.
-    5. Trust only the paired certificates on the relay port, so unknown connections fail during the TLS handshake.
-    6. Allow up to 10 paired instances, each with its own name and certificate, so production and development can share a relay.
-    7. Rate-limit pairing attempts and list paired instances on the admin page.
-    8. Add a probe script that tests the relay with a client certificate.
 
 ### Release v0.1.6: Revoke & Re-Pair
 - **Access Must Be Removable**
@@ -49,6 +36,7 @@ OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later r
     2. Look up hostnames at the relay, so DNS answers match the relay's location.
     3. Refuse anything else, including plain HTTP requests, with a clear error.
     4. Test with a probe that runs a page load through the relay and reports the public IP address seen.
+    5. Show the open connections for each paired instance, and the total on the Relay Status card.
 
 ### Release v0.1.9: Allowed Sites
 - **The Relay Should Carry Flight Searches Only**
@@ -84,7 +72,7 @@ OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later r
 
 ### Release v0.2.0: Ready for OpenFareScraper
 - **OpenFareScraper Needs a Stable Relay to Build Against**
-  - *Problem:* OpenFareScraper v0.7.16 needs a fixed pairing format and a way to read the relay's status.
+  - *Problem:* OpenFareScraper v0.7.17 needs a fixed pairing format and a way to read the relay's status.
   - *Proposed Solution:*
     1. Freeze the pairing code format and the protocol version.
     2. Add an authenticated status endpoint for paired instances that reports version, protocol version, public IP address, pause state and limits.

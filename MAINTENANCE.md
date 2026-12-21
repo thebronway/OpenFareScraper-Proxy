@@ -52,9 +52,18 @@ The admin page shows the public IPv4 address the relay's traffic leaves from. Th
 
 The relay port uses a self-signed ECDSA P-256 certificate, valid for 10 years. The relay creates it on first start and keeps it, with its private key, in the `relay_certificate` table. The admin page's **Relay Certificate** card shows the SHA-256 fingerprint and dates.
 
-- **Replace Certificate** creates a new key and certificate. The relay loads it within 10 seconds, without a restart. Every paired OpenFareScraper instance must pair again, so replace it only if the private key may have been exposed, such as a copied data volume.
+- **Replace Certificate** creates a new key and certificate. The relay loads it within 10 seconds, without a restart. It also removes every paired instance and any active pairing code, so every OpenFareScraper instance must pair again, so replace it only if the private key may have been exposed, such as a copied data volume.
 - The private key stays in the database. It is never sent to the admin page or included in `GET /api/status`.
 - Losing the data volume creates a new certificate on the next start, which also means pairing again.
+
+### Pairing
+
+The admin page's **Pair an Instance** card creates a one-time `ofsp1:` code for a named instance. The code holds the relay address, the relay's fingerprint and a secret. It is shown once, expires after 15 minutes, works once and stops working after 5 wrong secrets. A new code replaces the last one.
+
+- The relay address is what OpenFareScraper connects to, as `host:port`: the public IP address and relay port for a forwarded port, or the relay's VPN address.
+- The relay trusts only paired client certificates, up to 10. Any other connection is closed straight after the TLS handshake, unless a code is active.
+- Pairing requests are limited to 10 per source address every 10 minutes, in the relay's memory, so a relay restart clears the count.
+- The relay logs `[Relay] Paired "<name>"` on success and `[Relay] Pairing refused from <address>: <reason>` otherwise.
 
 ## Core Scripts
 
@@ -155,11 +164,11 @@ curl -sS http://127.0.0.1:4100/api/health
 `relay.status` is `running`, `stale` (no heartbeat for 30 seconds) or `missing` (the relay has never started with this database).
 
 ### Check the Relay Refuses Traffic
-This version relays nothing. The relay's certificate is self-signed, so these commands skip curl's certificate check. Both should report `501`:
+Without a paired client certificate, the relay closes the connection straight after the TLS handshake. The relay's certificate is self-signed, so these commands skip curl's certificate check. Both should report `000` while no pairing code is active:
 
 ```bash
 curl -s -o /dev/null -w "%{http_connect}\n" --proxy-insecure -x https://127.0.0.1:4101 https://example.com
-curl -sk -i https://127.0.0.1:4101/ | head -1
+curl -sk -o /dev/null -w "%{http_code}\n" https://127.0.0.1:4101/
 ```
 
 Plain HTTP gets no answer:
@@ -167,6 +176,16 @@ Plain HTTP gets no answer:
 ```bash
 curl -sS -m 5 http://127.0.0.1:4101/
 ```
+
+### Probe Pairing
+`scripts/probe-pairing.sh` acts as OpenFareScraper. It pairs with a code, then checks that its certificate gets `501` (the relay forwards nothing yet) and that a connection without one is closed. It uses the host network, so `127.0.0.1:4111` reaches the development relay:
+
+```bash
+./scripts/probe-pairing.sh '<ofsp1:code>' --address 127.0.0.1:4111   # pair, then check
+./scripts/probe-pairing.sh                                            # check the relay paired last
+```
+
+`--address` overrides the address in the code. The probe keeps its key and the paired relay in `.probe/`. Delete that folder to start as a new instance.
 
 ### Check the Relay Certificate
 The fingerprint should match the admin page's Relay Certificate card:
@@ -193,4 +212,4 @@ docker logs -f openfarescraper-proxy 2>&1 | grep -E '\[(Entrypoint|Relay|AdminGa
 ## Data Notes
 
 - The database is `/app/data/openfarescraper-proxy.db` (override with `DATABASE_PATH`), in the `./data` volume (`./data-dev` for development).
-- It holds process heartbeats, the admin username and password hash, sessions (token hashes only), failed sign-in records, the last public IP lookup, admin page settings and the relay's TLS private key and certificate. Later versions keep paired instances here too. Back up the data volume, and keep the backup private, since it holds the private key.
+- It holds process heartbeats, the admin username and password hash, sessions (token hashes only), failed sign-in records, the last public IP lookup, admin page settings, the relay's TLS private key and certificate, the relay address, paired instances' client certificates (no keys) and the active pairing code's secret hash. Back up the data volume, and keep the backup private, since it holds the private key.

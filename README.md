@@ -1,12 +1,12 @@
 # OpenFareScraper-Proxy
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Version](https://img.shields.io/badge/version-v0.1.4-green.svg)
+![Version](https://img.shields.io/badge/version-v0.1.5-green.svg)
 
 ### A small self-hosted relay that lets [OpenFareScraper](https://github.com/thebronway/OpenFareScraper) search through another site's internet connection.
 Built with Next.js, SQLite, Node.js 24, and Docker.
 
-**Status:** In development. The admin page, reachable from the local network only, shows the relay's status, public IP address, version and timezone, and lets the host change the admin username and password. v0.1.4 encrypts the relay port and shows the relay's certificate fingerprint. The relay does not forward traffic yet.
+**Status:** In development. The admin page, reachable from the local network only, shows the relay's status, public IP address, version and timezone, and lets the host change the admin username and password. The relay port is encrypted, and v0.1.5 adds pairing codes: the relay trusts only paired OpenFareScraper instances, listed on the admin page. The relay does not forward traffic yet, and OpenFareScraper's side of pairing arrives in OpenFareScraper v0.7.16.
 
 OpenFareScraper-Proxy runs at another site, such as a friend's or family member's home. OpenFareScraper's browser stays where it is, and only its traffic passes through the relay, so searches use that site's public IP address.
 
@@ -31,13 +31,13 @@ A certificate works like a public ID card with a matching secret key that never 
 There are two kinds:
 
 - **The relay's certificate** (one, created by the relay on first start) proves "this is the real relay". OpenFareScraper checks its fingerprint each time it connects, so an impostor cannot pretend to be the relay. The admin page shows it on the Relay Certificate card.
-- **A client certificate for each OpenFareScraper instance** (coming in v0.1.5) proves "this is a paired OpenFareScraper". The relay accepts only these, so a stranger who finds the relay's port cannot use it.
+- **A client certificate for each OpenFareScraper instance** proves "this is a paired OpenFareScraper". The relay accepts only these, so a stranger who finds the relay's port cannot use it.
 
 **Why not an API key?** An API key is a password sent with every connection. It only proves who the caller is, so OpenFareScraper could not tell the real relay from an impostor that collects the key. It does not encrypt anything by itself, and if it is ever captured it can be reused. With certificates the secret is never sent, so there is nothing to capture.
 
 **Replace vs revoke.** Think of the relay as a house. *Revoking* an instance (v0.1.6) takes back one person's key: that instance can no longer connect, and the others keep working. *Replacing* the relay's certificate changes the front-door lock: every instance's saved fingerprint stops matching, so every instance must pair again. Replace it only if you think the relay's private key has been exposed, for example if someone copied its data folder.
 
-**Setup stays simple.** You will not handle certificates or fingerprints by hand. From v0.1.5, the admin page creates a one-time pairing code that you paste into OpenFareScraper. The code carries the relay's address and fingerprint, and OpenFareScraper creates its own client certificate and registers it with the relay.
+**Setup stays simple.** You will not handle certificates or fingerprints by hand. The admin page creates a one-time pairing code that you paste into OpenFareScraper. The code carries the relay's address and fingerprint, and OpenFareScraper creates its own client certificate and registers it with the relay.
 
 ## Author
 Check out my other projects at [brian.conway.im](https://brian.conway.im/).

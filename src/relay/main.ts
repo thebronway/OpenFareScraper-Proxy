@@ -6,7 +6,8 @@ import { HEARTBEAT_INTERVAL_MS, RELAY_PROCESS_NAME } from '@/services/health';
 import { PUBLIC_IP_REFRESH_INTERVAL_MS, refreshPublicIp } from '@/services/status/publicIpRefresh';
 import { ensureRelayCertificate } from '@/services/tls/relayCertificate';
 import { APP_VERSION } from '@/version';
-import { reloadCertificateIfChanged } from './certificateReload';
+import { currentSecureContextState, reloadSecureContextIfChanged, trustedCertificates, type SecureContextState } from './certificateReload';
+import { createRelayAccess } from './relayAccess';
 import { createRelayServer } from './server';
 
 const port = parsePort(process.env.RELAY_PORT, DEFAULT_RELAY_PORT, 'RELAY_PORT');
@@ -45,18 +46,22 @@ async function start(): Promise<void> {
   console.log(
     `[Relay] ${created ? 'Created a TLS certificate' : 'Loaded the TLS certificate'} (SHA-256 ${certificate.fingerprint})`
   );
-  let fingerprint = certificate.fingerprint;
-  const relay = createRelayServer(certificate);
+  let secureContext: SecureContextState = currentSecureContextState(db, certificate.fingerprint);
+  const reload = (): void => {
+    try {
+      secureContext = reloadSecureContextIfChanged(db, relay, secureContext);
+    } catch (error) {
+      console.error('[Relay] Failed to load the TLS certificate or paired instances:', error);
+    }
+  };
+  const access = createRelayAccess(db, { onPaired: reload });
+  const relay = createRelayServer(certificate, access, trustedCertificates(db));
   server = relay;
 
-  // The heartbeat also picks up a certificate replaced from the admin page
+  // The heartbeat also picks up a certificate replaced, or paired instances changed, from the admin page
   const tick = (): void => {
     beat();
-    try {
-      fingerprint = reloadCertificateIfChanged(db, relay, fingerprint);
-    } catch (error) {
-      console.error('[Relay] Failed to load the replaced TLS certificate:', error);
-    }
+    reload();
   };
 
   relay.on('error', (error) => {

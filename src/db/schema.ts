@@ -61,4 +61,31 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL
   )`,
+  // OpenFareScraper instances trusted on the relay port, by their client certificate. Only the certificate is stored, never a key.
+  `CREATE TABLE IF NOT EXISTS paired_instances (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    cert_pem TEXT NOT NULL,
+    fingerprint TEXT NOT NULL UNIQUE,
+    paired_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  )`,
+  // Single row (id = 1): the active pairing code. Only the SHA-256 hash of its secret is stored.
+  `CREATE TABLE IF NOT EXISTS pairing_code (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    secret_hash TEXT NOT NULL,
+    instance_name TEXT NOT NULL,
+    address TEXT NOT NULL,
+    relay_fingerprint TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    failed_attempts INTEGER NOT NULL DEFAULT 0,
+    used_at INTEGER
+  )`,
+  // Single row (id = 1): the address OpenFareScraper uses to reach the relay, as host:port.
+  `CREATE TABLE IF NOT EXISTS relay_endpoint (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    address TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
 ];

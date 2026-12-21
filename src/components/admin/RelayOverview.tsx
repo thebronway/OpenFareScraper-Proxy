@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import FloatingToast from '@/components/common/FloatingToast';
 import type { TimeFormat } from '@/config/timeFormat';
 import { useToast } from '@/hooks/useToast';
 import type { StatusReport } from '@/services/status/statusReport';
 import AppVersionCard from './AppVersionCard';
 import CredentialsCard from './CredentialsCard';
+import PairedInstancesCard from './PairedInstancesCard';
+import PairingCard from './PairingCard';
 import RelayCertificateCard from './RelayCertificateCard';
 import RelayStatusCard from './RelayStatusCard';
 import ReplaceCertificateModal from './ReplaceCertificateModal';
@@ -30,12 +32,31 @@ function refreshToast(result: ActionResult): { message: string; type: 'success' 
   return { message: 'The public IP lookup is off.', type: 'success' };
 }
 
-/** The signed-in page: relay status, certificate, version, timezone and the admin credentials. */
+/** The signed-in page: relay status, pairing, certificate, version, timezone and the admin credentials. */
 export default function RelayOverview({ initialReport, timezone, initialTimeFormat, username }: Props) {
-  const { report, refreshing, refreshPublicIp, replacing, replaceCertificate } = useRelayStatus(initialReport);
+  const { report, refreshing, refreshPublicIp, replacing, replaceCertificate, pairingBusy, newCode, createPairingCode, cancelPairingCode } =
+    useRelayStatus(initialReport);
   const [confirmReplace, setConfirmReplace] = useState(false);
   const { timeFormat, saving, saveTimeFormat } = useTimeFormat(initialTimeFormat);
   const { toast, showToast, dismissToast, pauseToastTimer, resumeToastTimer } = useToast();
+
+  // Announce an instance that paired while the page is open
+  const knownFingerprints = useRef(new Set(initialReport.pairing.instances.map((instance) => instance.fingerprint)));
+  useEffect(() => {
+    const added = report.pairing.instances.filter((instance) => !knownFingerprints.current.has(instance.fingerprint));
+    knownFingerprints.current = new Set(report.pairing.instances.map((instance) => instance.fingerprint));
+    if (added.length > 0) showToast(`Paired ${added.map((instance) => instance.name).join(', ')}.`, 'success');
+  }, [report.pairing.instances, showToast]);
+
+  const handleCreateCode = async (instanceName: string, address: string) => {
+    const result = await createPairingCode(instanceName, address);
+    showToast(result.ok ? 'Pairing code created. Paste it into OpenFareScraper.' : (result.error ?? 'The pairing code was not created.'), result.ok ? 'success' : 'error');
+  };
+
+  const handleCancelCode = async () => {
+    const result = await cancelPairingCode();
+    showToast(result.ok ? 'Pairing code cancelled.' : (result.error ?? 'The pairing code was not cancelled.'), result.ok ? 'success' : 'error');
+  };
 
   const handleRefresh = async () => {
     const result = await refreshPublicIp();
@@ -60,6 +81,18 @@ export default function RelayOverview({ initialReport, timezone, initialTimeForm
       <h1 className="text-2xl font-bold text-slate-100">Dashboard</h1>
 
       <RelayStatusCard report={report} timezone={timezone} timeFormat={timeFormat} refreshing={refreshing} onRefresh={() => void handleRefresh()} />
+      <PairedInstancesCard pairing={report.pairing} timezone={timezone} timeFormat={timeFormat} />
+      <PairingCard
+        pairing={report.pairing}
+        newCode={newCode}
+        busy={pairingBusy}
+        relayRunning={report.relay.status === 'running'}
+        timezone={timezone}
+        timeFormat={timeFormat}
+        onCreate={(instanceName, address) => void handleCreateCode(instanceName, address)}
+        onCancel={() => void handleCancelCode()}
+        onCopied={showToast}
+      />
       <RelayCertificateCard
         certificate={report.certificate}
         timezone={timezone}

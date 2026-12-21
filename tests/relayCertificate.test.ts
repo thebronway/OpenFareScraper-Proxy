@@ -6,6 +6,8 @@ import {
   replaceRelayCertificate,
   type RelayCertificate,
 } from '@/db/relayCertificate';
+import { countPairedInstances, insertPairedInstance } from '@/db/pairedInstances';
+import { getPairingCode, replacePairingCode } from '@/db/pairingCode';
 import { ensureRelayCertificate, replaceRelayCertificateNow } from '@/services/tls/relayCertificate';
 
 let db: Db | undefined;
@@ -54,6 +56,16 @@ describe('replaceRelayCertificateNow', () => {
     expect(await replaceRelayCertificateNow(db, 200, generate)).toEqual(fake('BB'));
     expect(generate).toHaveBeenCalledWith(200);
     expect(getRelayCertificate(db)).toEqual(fake('BB'));
+  });
+
+  it('removes paired instances and the pairing code, which pin the old fingerprint', async () => {
+    db = openDatabase(':memory:');
+    insertRelayCertificateIfMissing(db, fake('AA'));
+    insertPairedInstance(db, { name: 'Production', certPem: 'c', fingerprint: 'F1', pairedAt: 1, expiresAt: 2 });
+    replacePairingCode(db, { secretHash: 'h', instanceName: 'Dev', address: 'a:1', relayFingerprint: 'AA', createdAt: 1, expiresAt: 2 });
+    await replaceRelayCertificateNow(db, 200, async () => fake('BB'));
+    expect(countPairedInstances(db)).toBe(0);
+    expect(getPairingCode(db)).toBeUndefined();
   });
 });
 

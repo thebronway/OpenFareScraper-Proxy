@@ -62,3 +62,9 @@ export function lookupHost(url: string | null): string | null {
     return null;
   }
 }
+
+/** Formats time left as "14:05", rounding up so a code never shows 0:00 while it still works. */
+export function formatCountdown(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatClock, formatTimestamp, formatUptime, lookupHost } from '@/components/admin/statusFormat';
+import { formatClock, formatCountdown, formatTimestamp, formatUptime, lookupHost } from '@/components/admin/statusFormat';
 
 describe('formatUptime', () => {
   it.each([
@@ -54,5 +54,17 @@ describe('lookupHost', () => {
     expect(lookupHost('https://example.com:8443/ip')).toBe('example.com:8443');
     expect(lookupHost(null)).toBeNull();
     expect(lookupHost('nope')).toBeNull();
+  });
+});
+
+describe('formatCountdown', () => {
+  it.each([
+    [15 * 60 * 1000, '15:00'],
+    [61_000, '1:01'],
+    [500, '0:01'],
+    [0, '0:00'],
+    [-5000, '0:00'],
+  ])('formats %i ms as %s', (ms, expected) => {
+    expect(formatCountdown(ms)).toBe(expected);
   });
 });

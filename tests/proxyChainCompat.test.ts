@@ -46,9 +46,18 @@ afterEach(async () => {
   }
 });
 
-/** Starts the relay, asking for a client certificate as pairing will, and records each CONNECT it receives. */
+/** Starts the relay with clientCert paired, and records each CONNECT it receives. */
 async function startRelay(seen: SeenConnect[]): Promise<number> {
-  const server = createRelayServer(relayCert, { requestCert: true, rejectUnauthorized: false });
+  const server = createRelayServer(
+    relayCert,
+    {
+      isPaired: (fingerprint) => fingerprint === clientCert.fingerprint,
+      isPairingOpen: () => false,
+      pairingRetryAfter: () => 0,
+      pair: () => ({ status: 410, body: {} }),
+    },
+    [clientCert.certPem]
+  );
   // Runs before the relay's own handler, which ends the socket
   server.prependListener('connect', (req: http.IncomingMessage) => {
     const peer = (req.socket as TLSSocket).getPeerCertificate();
@@ -141,13 +150,13 @@ describe('proxy-chain through the TLS relay', () => {
     expect(response).not.toContain('UPSTREAM');
   });
 
-  it('lets the relay see that no client certificate was sent', async () => {
+  it('is closed by the relay before any request when no client certificate is sent', async () => {
     const seen: SeenConnect[] = [];
     const relayPort = await startRelay(seen);
     const forwarderPort = await startForwarder(relayPort, pinnedAgent(relayCert.fingerprint, relayCert.certPem));
 
     await connectThrough(forwarderPort);
 
-    expect(seen).toEqual([{ target: 'www.google.com:443', clientFingerprint: undefined }]);
+    expect(seen).toEqual([]);
   });
 });

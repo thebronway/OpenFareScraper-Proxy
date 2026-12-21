@@ -2,6 +2,7 @@
 
 import { useRef } from 'react';
 import { Copy, KeyRound, RotateCcw } from 'lucide-react';
+import { copyOrSelect } from '@/components/common/copyText';
 import type { TimeFormat } from '@/config/timeFormat';
 import type { StatusReport } from '@/services/status/statusReport';
 import { formatTimestamp } from './statusFormat';
@@ -26,27 +27,10 @@ export default function RelayCertificateCard({ certificate, timezone, timeFormat
 
   const handleCopy = async () => {
     if (!certificate) return;
-    // The clipboard API needs HTTPS or localhost. Over plain HTTP, select the text for the browser's own copy.
-    if (window.isSecureContext && navigator.clipboard) {
-      try {
-        await navigator.clipboard.writeText(certificate.fingerprint);
-        onCopied('Fingerprint copied.', 'success');
-        return;
-      } catch {
-        // Fall through to selecting the text
-      }
-    }
-    const node = fingerprintRef.current;
-    const selection = window.getSelection();
-    if (!node || !selection) {
-      onCopied('Select the fingerprint and copy it.', 'error');
-      return;
-    }
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    selection.removeAllRanges();
-    selection.addRange(range);
-    onCopied('Fingerprint selected. Press Ctrl+C (or ⌘C) to copy it.', 'success');
+    const result = await copyOrSelect(certificate.fingerprint, fingerprintRef.current);
+    if (result === 'copied') onCopied('Fingerprint copied.', 'success');
+    else if (result === 'selected') onCopied('Fingerprint selected. Press Ctrl+C (or ⌘C) to copy it.', 'success');
+    else onCopied('Select the fingerprint and copy it.', 'error');
   };
 
   return (
@@ -103,8 +87,8 @@ export default function RelayCertificateCard({ certificate, timezone, timeFormat
       )}
 
       <p className="text-xs text-gunmetal-muted leading-relaxed">
-        The relay port accepts TLS 1.3 only, with this self-signed ECDSA P-256 certificate. OpenFareScraper checks the fingerprint each time it connects, so a
-        replaced certificate means every paired instance must pair again.
+        The relay port accepts TLS 1.3 only, with this self-signed ECDSA P-256 certificate. OpenFareScraper checks the fingerprint each time it connects, so
+        replacing the certificate removes every paired instance, and each must pair again.
       </p>
     </section>
   );

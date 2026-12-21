@@ -43,8 +43,8 @@ export default function ReplaceCertificateModal({ isOpen, replacing, onConfirm, 
         <div className="bg-rose-950/45 border border-rose-700/70 rounded-lg p-3.5 space-y-2 text-xs text-rose-200 leading-relaxed">
           <p className="font-semibold text-rose-100">Every paired OpenFareScraper instance must pair again.</p>
           <p>
-            Paired instances check the fingerprint when they connect, so they stop connecting until they are given a new pairing code. The relay uses the new
-            certificate within 10 seconds. The current certificate cannot be restored.
+            Paired instances check the fingerprint when they connect, so they are removed from the relay, along with any active pairing code. Each needs a new
+            pairing code. The relay uses the new certificate within 10 seconds. The current certificate cannot be restored.
           </p>
         </div>
 
