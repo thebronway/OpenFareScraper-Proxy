@@ -7,4 +7,33 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     started_at INTEGER NOT NULL,
     last_seen_at INTEGER NOT NULL
   )`,
+  // Single row (id = 1). password_hash is NULL until the admin password is set on first start.
+  `CREATE TABLE IF NOT EXISTS auth_config (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    username TEXT NOT NULL,
+    password_hash TEXT,
+    password_salt TEXT,
+    updated_at INTEGER NOT NULL
+  )`,
+  `INSERT OR IGNORE INTO auth_config (id, username, password_hash, password_salt, updated_at)
+   VALUES (1, 'admin', NULL, NULL, 0)`,
+  // Only the SHA-256 hash of each session token is stored, never the token itself.
+  `CREATE TABLE IF NOT EXISTS admin_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash TEXT NOT NULL UNIQUE,
+    username TEXT NOT NULL,
+    ip_address TEXT NOT NULL,
+    user_agent TEXT,
+    created_at INTEGER NOT NULL,
+    last_active_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS admin_sessions_expires_at ON admin_sessions (expires_at)`,
+  // Failed sign-ins per client address, for the lockout.
+  `CREATE TABLE IF NOT EXISTS login_attempts (
+    ip_address TEXT PRIMARY KEY,
+    failed_count INTEGER NOT NULL,
+    locked_until INTEGER,
+    last_attempt_at INTEGER NOT NULL
+  )`,
 ];

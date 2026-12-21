@@ -1,7 +1,7 @@
 # OpenFareScraper-Proxy Roadmap
 
 *Last updated: 2026-12-21*  
-*Current Version: v0.1.0*
+*Current Version: v0.1.1*
 
 ## Overview
 OpenFareScraper-Proxy is a small relay container that runs at another site, so OpenFareScraper's searches can use that site's internet connection. The browser stays in OpenFareScraper, and only its traffic passes through the relay. This document tracks the releases needed to build it. Each release is kept small, so it can be tested on its own before the next one starts.
@@ -9,17 +9,6 @@ OpenFareScraper-Proxy is a small relay container that runs at another site, so O
 OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later release adds the reverse direction, where the relay connects to OpenFareScraper.
 
 ## Release Roadmap
-
-### Release v0.1.1: Admin Sign-In
-- **The Host Needs a Private Admin Page**
-  - *Problem:* The person hosting the relay needs a page to manage it, and nobody else should be able to open it.
-  - *Proposed Solution:*
-    1. Serve the admin page on its own port, separate from the relay port, so forwarding the relay port never exposes it.
-    2. Accept admin connections from private and loopback addresses only, checked by the app. Add a `TRUST_PROXY` setting, as in OpenFareScraper, for use behind a reverse proxy. Document that port 4100 must not be forwarded.
-    3. Serve the admin page over plain HTTP, as OpenFareScraper does, and document using a reverse proxy for HTTPS. Passkeys are left out, since browsers allow them only over HTTPS with a domain.
-    4. Ask for an admin password on first start, store it hashed with `scrypt`, and use `HttpOnly` sessions.
-    5. Rate-limit failed sign-ins.
-    6. Add a password reset command run with `docker exec`, so only someone with access to the host can reset it.
 
 ### Release v0.1.2: Status Page
 - **The Host Cannot See What the Relay Is Doing**

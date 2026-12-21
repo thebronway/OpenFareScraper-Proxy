@@ -19,3 +19,10 @@ export function parsePort(value: string | undefined, fallback: number, name: str
 
 export const DEFAULT_ADMIN_PORT = 4100;
 export const DEFAULT_RELAY_PORT = 4101;
+/** Port the Next.js admin server listens on, on loopback only. The admin gate forwards to it. */
+export const DEFAULT_ADMIN_INTERNAL_PORT = 4199;
+
+/** TRUST_PROXY=true lets the admin gate read X-Forwarded-* headers from a reverse proxy on the local network. */
+export function parseTrustProxy(value: string | undefined): boolean {
+  return value?.trim().toLowerCase() === 'true';
+}

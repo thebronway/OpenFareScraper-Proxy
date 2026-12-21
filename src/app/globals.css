@@ -1,0 +1,54 @@
+@import 'tailwindcss';
+
+/* FlightSentry and OpenFareScraper colours and font (DESIGN_GUIDE.md section 2) */
+@theme {
+  --color-gunmetal-nav: #0f0f11;
+  --color-gunmetal-canvas: #1c1c1e;
+  --color-gunmetal-card: #0f0f11;
+  --color-gunmetal-border: #2d2d31;
+  --color-gunmetal-muted: #9aa0a6;
+
+  --font-sans:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    scrollbar-gutter: stable;
+  }
+
+  html,
+  body {
+    overflow-x: clip;
+  }
+
+  body {
+    @apply bg-gunmetal-canvas text-gunmetal-muted;
+  }
+
+  /* Tailwind v4 gives buttons the default cursor. FlightSentry and OpenFareScraper use a pointer */
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0f0f11;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2d2d31;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}

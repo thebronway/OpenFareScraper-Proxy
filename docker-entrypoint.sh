@@ -14,12 +14,15 @@ fi
 export HOME=/home/node
 export ADMIN_PORT="${ADMIN_PORT:-4100}"
 export RELAY_PORT="${RELAY_PORT:-4101}"
+export ADMIN_INTERNAL_PORT="${ADMIN_INTERNAL_PORT:-4199}"
+# Next.js listens on loopback only. The admin gate on ADMIN_PORT checks each connection and forwards it.
 # Docker sets HOSTNAME to the container ID, so set the Next.js listen address explicitly
-export HOSTNAME=0.0.0.0
-export PORT="$ADMIN_PORT"
+export HOSTNAME=127.0.0.1
+export PORT="$ADMIN_INTERNAL_PORT"
 
 SHUTTING_DOWN=0
 WEB_PID=""
+GATE_PID=""
 RELAY_PID=""
 SLEEP_PID=""
 
@@ -38,12 +41,20 @@ shutdown() {
     kill -TERM "$RELAY_PID" 2>/dev/null || true
   fi
 
+  if [ -n "$GATE_PID" ] && kill -0 "$GATE_PID" 2>/dev/null; then
+    kill -TERM "$GATE_PID" 2>/dev/null || true
+  fi
+
   if [ -n "$WEB_PID" ] && kill -0 "$WEB_PID" 2>/dev/null; then
     kill -TERM "$WEB_PID" 2>/dev/null || true
   fi
 
   if [ -n "$RELAY_PID" ]; then
     wait "$RELAY_PID" 2>/dev/null || true
+  fi
+
+  if [ -n "$GATE_PID" ]; then
+    wait "$GATE_PID" 2>/dev/null || true
   fi
 
   if [ -n "$WEB_PID" ]; then
@@ -56,9 +67,13 @@ shutdown() {
 
 trap shutdown TERM INT
 
-echo "[Entrypoint] Starting OpenFareScraper-Proxy admin server on ${HOSTNAME}:${ADMIN_PORT} (uid=$(id -u))..."
+echo "[Entrypoint] Starting OpenFareScraper-Proxy admin server on ${HOSTNAME}:${ADMIN_INTERNAL_PORT} (uid=$(id -u))..."
 node /app/server.js &
 WEB_PID=$!
+
+echo "[Entrypoint] Starting OpenFareScraper-Proxy admin gate on port ${ADMIN_PORT}..."
+node /app/dist/admin-gate.cjs &
+GATE_PID=$!
 
 echo "[Entrypoint] Starting OpenFareScraper-Proxy relay on port ${RELAY_PORT}..."
 node /app/dist/relay.cjs &
@@ -69,13 +84,32 @@ while [ "$SHUTTING_DOWN" -eq 0 ]; do
     WEB_EXIT=0
     wait "$WEB_PID" || WEB_EXIT=$?
     if [ "$SHUTTING_DOWN" -eq 0 ]; then
-      echo "[Entrypoint] Admin server exited unexpectedly (code ${WEB_EXIT}). Stopping relay..."
+      echo "[Entrypoint] Admin server exited unexpectedly (code ${WEB_EXIT}). Stopping other processes..."
       SHUTTING_DOWN=1
-      if [ -n "$RELAY_PID" ] && kill -0 "$RELAY_PID" 2>/dev/null; then
-        kill -TERM "$RELAY_PID" 2>/dev/null || true
-        wait "$RELAY_PID" 2>/dev/null || true
-      fi
+      for PID in "$GATE_PID" "$RELAY_PID"; do
+        if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
+          kill -TERM "$PID" 2>/dev/null || true
+          wait "$PID" 2>/dev/null || true
+        fi
+      done
       exit "$WEB_EXIT"
+    fi
+    break
+  fi
+
+  if ! kill -0 "$GATE_PID" 2>/dev/null; then
+    GATE_EXIT=0
+    wait "$GATE_PID" || GATE_EXIT=$?
+    if [ "$SHUTTING_DOWN" -eq 0 ]; then
+      echo "[Entrypoint] Admin gate exited unexpectedly (code ${GATE_EXIT}). Stopping other processes..."
+      SHUTTING_DOWN=1
+      for PID in "$WEB_PID" "$RELAY_PID"; do
+        if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
+          kill -TERM "$PID" 2>/dev/null || true
+          wait "$PID" 2>/dev/null || true
+        fi
+      done
+      exit "$GATE_EXIT"
     fi
     break
   fi

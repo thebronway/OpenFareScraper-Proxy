@@ -2,12 +2,41 @@
 
 OpenFareScraper-Proxy uses a **Docker-only** maintenance workflow pinned to **Node.js 24 LTS** (`node:24-bookworm-slim`). Do not run `npm install` or `npm test` directly on the host machine. Always use the helper scripts under `scripts/`.
 
-The container runs two processes, started and supervised by `docker-entrypoint.sh`:
+The container runs three processes, started and supervised by `docker-entrypoint.sh`:
 
-- **Admin server** (Next.js standalone, `server.js`) on `ADMIN_PORT` (default `4100`). If it exits, the container exits and Docker's restart policy starts it again.
+- **Admin gate** (`dist/admin-gate.cjs`, bundled by esbuild from `src/admin/main.ts`) on `ADMIN_PORT` (default `4100`). It checks each connection's address and forwards allowed requests to the admin server. If it exits, the container exits and Docker's restart policy starts it again.
+- **Admin server** (Next.js standalone, `server.js`) on `127.0.0.1:${ADMIN_INTERNAL_PORT}` (default `4199`), reachable only through the gate. If it exits, the container exits.
 - **Relay** (`dist/relay.cjs`, bundled by esbuild from `src/relay/main.ts`) on `RELAY_PORT` (default `4101`). If it exits, the entrypoint restarts it after 5 seconds.
 
 Both open the same SQLite database in WAL mode. The relay records a heartbeat every 10 seconds, and `GET /api/health` on the admin port returns `503` if the database fails or the relay has not reported for 30 seconds.
+
+## Admin Access
+
+The admin page is for the local network only. **Never forward port 4100 (`ADMIN_PORT`) to the internet.** Forward only the relay port.
+
+- **Allowed addresses:** the gate accepts loopback, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` (CGNAT and VPNs such as Tailscale), `169.254.0.0/16`, `::1`, `fc00::/7` and `fe80::/10`, including IPv4-mapped IPv6 forms. Others get 403 and an `[AdminGate] Refused` log line.
+- **Docker's userland proxy:** with it, every connection to a published port arrives from the Docker gateway (a private address). This is another reason the port must never be forwarded.
+- **Forwarded headers:** the gate removes `X-Forwarded-*`, `X-Real-IP` and `Forwarded` from the browser and sets its own. The admin server trusts only these.
+
+### HTTPS Through a Reverse Proxy
+
+The admin page is served over plain HTTP. For HTTPS, put a reverse proxy on the local network in front of port 4100 and set `TRUST_PROXY=true`:
+
+- The proxy must connect from a local address and set `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`.
+- The client address is the rightmost `X-Forwarded-For` entry, and it must also be local. The proxy must not make the admin page reachable from the internet.
+- With `X-Forwarded-Proto: https`, the session cookie is marked `Secure`.
+
+### Reset the Admin Password
+
+From the host:
+
+```bash
+docker exec -it openfarescraper-proxy node dist/reset-password.cjs
+```
+
+It shows the username, asks for the new password twice without echoing it, then signs out every session and clears sign-in lockouts. It switches to the `node` user itself, so the database files keep their owner. Without `-t`, it reads the password and confirmation as two lines from standard input. For development, use `openfarescraper-proxy-dev`.
+
+Sign-ins lock the client address after 4 failures, for 30 seconds, doubling up to 15 minutes. A successful sign-in or a password reset clears it.
 
 ## Core Scripts
 
@@ -117,10 +146,10 @@ curl -sS -i http://127.0.0.1:4101/
 
 ### Watch Process Restarts
 ```bash
-docker logs -f openfarescraper-proxy 2>&1 | grep -E '\[(Entrypoint|Relay)\]'
+docker logs -f openfarescraper-proxy 2>&1 | grep -E '\[(Entrypoint|Relay|AdminGate|Auth)\]'
 ```
 
 ## Data Notes
 
 - The database is `/app/data/openfarescraper-proxy.db` (override with `DATABASE_PATH`), in the `./data` volume (`./data-dev` for development).
-- It holds only process heartbeats in this version. Later versions keep the relay's private key and paired instances here, so back up the data volume from then on.
+- It holds process heartbeats, the admin username and password hash, sessions (token hashes only) and failed sign-in records. Later versions keep the relay's private key and paired instances here, so back up the data volume from then on.

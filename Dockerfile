@@ -12,7 +12,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-# Stage 2: Build the standalone Next.js admin server and the bundled relay process
+# Stage 2: Build the standalone Next.js admin server, the bundled relay and the admin gate
 FROM node:24-bookworm-slim AS builder
 
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -37,7 +37,8 @@ WORKDIR /app
 
 COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
-COPY --from=builder --chown=node:node /app/dist/relay.cjs ./dist/relay.cjs
+COPY --from=builder --chown=node:node /app/public ./public
+COPY --from=builder --chown=node:node /app/dist ./dist
 # Next.js traces only the build platform's prebuilt binary, so copy the whole package for every architecture
 COPY --from=deps --chown=node:node /app/node_modules/better-sqlite3 ./node_modules/better-sqlite3
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
