@@ -1,7 +1,6 @@
 import { Coffee, Globe } from 'lucide-react';
 import { LINKS } from '@/config/links';
 import { APP_VERSION } from '@/version';
-import GitHubIcon from './GitHubIcon';
 
 const LINK_CLASS = 'transition-colors flex items-center gap-1.5 font-medium';
 
@@ -30,17 +29,6 @@ export default function Footer() {
         </div>
 
         <div className="flex flex-col items-center md:items-end gap-2">
-          <div className="flex flex-wrap justify-center md:justify-end items-center gap-x-6 gap-y-2">
-            <a
-              href={LINKS.github}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={`${LINK_CLASS} hover:text-white`}
-            >
-              <GitHubIcon className="w-4 h-4" />
-              <span>GitHub</span>
-            </a>
-          </div>
           <div className="flex flex-wrap justify-center md:justify-end items-center gap-x-6 gap-y-2">
             <a
               href={LINKS.website}

@@ -1,7 +1,7 @@
 # OpenFareScraper-Proxy Roadmap
 
 *Last updated: 2026-12-21*  
-*Current Version: v0.1.2*
+*Current Version: v0.1.3*
 
 ## Overview
 OpenFareScraper-Proxy is a small relay container that runs at another site, so OpenFareScraper's searches can use that site's internet connection. The browser stays in OpenFareScraper, and only its traffic passes through the relay. This document tracks the releases needed to build it. Each release is kept small, so it can be tested on its own before the next one starts.
@@ -9,13 +9,6 @@ OpenFareScraper-Proxy is a small relay container that runs at another site, so O
 OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later release adds the reverse direction, where the relay connects to OpenFareScraper.
 
 ## Release Roadmap
-
-### Release v0.1.3: Application Version & Timezone
-- **The Host Cannot See the Release or the Clock the Relay Uses**
-  - *Problem:* The admin page does not link to release notes or the image, and does not show which timezone the relay's times and logs use.
-  - *Proposed Solution:*
-    1. Add an **Application Version** section like FlightSentry's and OpenFareScraper's: the version pill with links to the website, release notes and Docker Hub. The GitHub update check joins it in v0.1.12.
-    2. Add an **Application Timezone & Environment Time** card like FlightSentry's and OpenFareScraper's: the configured timezone from the container's `TZ` and a live clock, with a 12-hour or 24-hour display choice.
 
 ### Release v0.1.4: Encrypted Relay Port
 - **Relay Traffic Must Be Encrypted**
@@ -94,6 +87,8 @@ OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later r
   - *Proposed Solution:*
     1. Check GitHub releases and show **Update available** on the admin page, using the same approach as OpenFareScraper, with a setting to turn it off.
     2. Show notices from `.github/announcements.json`, limited to the versions each notice applies to.
+    3. Add the update bar to the Application Version card, as in FlightSentry and OpenFareScraper: the **Check GitHub for updates & announcements every 24 hours** setting, when it last checked, the latest version on GitHub and a **Check Now** button. Pass the latest version to the version pill, so it turns amber or rose.
+    4. Add the update banner across the top of the admin page, as in FlightSentry and OpenFareScraper, showing an available update and announcements, each of which can be dismissed.
 
 ### Release v0.2.0: Ready for OpenFareScraper
 - **OpenFareScraper Needs a Stable Relay to Build Against**
@@ -105,6 +100,8 @@ OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later r
     4. Document backing up the data volume instead of a backup feature. It holds the relay's private key, and a lost volume only means pairing again.
     5. Add Getting Started and setup pages to the FlightSentry website, alongside OpenFareScraper's.
     6. Publish the multi-arch image.
+    7. Let the host name this relay on the admin page, such as the site it runs at. The name is stored locally.
+    8. Include the relay's name, version and update status (the latest version on GitHub and whether an update is available) in the status endpoint, so OpenFareScraper can show them for each relay it uses.
 
 ### Release v0.3.X: Relay Connects to OpenFareScraper
 - **Some Hosts Cannot Open a Port or Run a VPN**

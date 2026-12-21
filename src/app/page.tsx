@@ -2,6 +2,7 @@ import RelayOverview from '@/components/admin/RelayOverview';
 import AuthCard from '@/components/auth/AuthCard';
 import Footer from '@/components/shell/Footer';
 import Navbar from '@/components/shell/Navbar';
+import { getTimeFormat } from '@/db/adminSettings';
 import { getDb } from '@/db/index';
 import { getPageAuthState } from '@/services/auth/serverSession';
 import { getStatusReport } from '@/services/status/statusReport';
@@ -31,6 +32,7 @@ export default async function HomePage() {
         <RelayOverview
           initialReport={getStatusReport(getDb(), APP_VERSION, Date.now())}
           timezone={Intl.DateTimeFormat().resolvedOptions().timeZone}
+          initialTimeFormat={getTimeFormat(getDb())}
           username={auth.session.username}
         />
       </main>

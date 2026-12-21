@@ -2,12 +2,14 @@
 
 import type { ReactNode } from 'react';
 import { Activity, AlertCircle, RefreshCw } from 'lucide-react';
+import type { TimeFormat } from '@/config/timeFormat';
 import type { StatusReport } from '@/services/status/statusReport';
 import { formatTimestamp, formatUptime, lookupHost } from './statusFormat';
 
 interface Props {
   report: StatusReport;
   timezone: string;
+  timeFormat: TimeFormat;
   refreshing: boolean;
   onRefresh: () => void;
 }
@@ -29,7 +31,7 @@ function StatTile({ label, value, detail }: { label: string; value: ReactNode; d
 }
 
 /** Version, relay state and uptime, and the public IP address the relay's traffic leaves from. */
-export default function RelayStatusCard({ report, timezone, refreshing, onRefresh }: Props) {
+export default function RelayStatusCard({ report, timezone, timeFormat, refreshing, onRefresh }: Props) {
   const state = RELAY_STATE[report.relay.status];
   const { lookup, publicIp } = report;
   const host = lookupHost(publicIp?.serviceUrl ?? null);
@@ -41,7 +43,7 @@ export default function RelayStatusCard({ report, timezone, refreshing, onRefres
     ipDetail = 'Turned off with PUBLIC_IP_LOOKUP=false.';
   } else if (publicIp?.ip) {
     ipValue = <span className="font-mono">{publicIp.ip}</span>;
-    ipDetail = `Checked ${formatTimestamp(publicIp.checkedAt, timezone)}${host ? ` via ${host}` : ''}`;
+    ipDetail = `Checked ${formatTimestamp(publicIp.checkedAt, timezone, timeFormat)}${host ? ` via ${host}` : ''}`;
   } else {
     ipValue = <span className="text-gunmetal-muted">{publicIp?.error ? 'Unknown' : 'Checking...'}</span>;
   }
@@ -76,9 +78,9 @@ export default function RelayStatusCard({ report, timezone, refreshing, onRefres
           value={report.relay.uptimeSeconds === null ? <span className="text-gunmetal-muted">—</span> : formatUptime(report.relay.uptimeSeconds)}
           detail={
             report.relay.status === 'running'
-              ? `Started ${formatTimestamp(report.relay.startedAt, timezone)}`
+              ? `Started ${formatTimestamp(report.relay.startedAt, timezone, timeFormat)}`
               : report.relay.lastSeenAt
-                ? `Last seen ${formatTimestamp(report.relay.lastSeenAt, timezone)}`
+                ? `Last seen ${formatTimestamp(report.relay.lastSeenAt, timezone, timeFormat)}`
                 : 'The relay has not reported yet.'
           }
         />
@@ -89,7 +91,7 @@ export default function RelayStatusCard({ report, timezone, refreshing, onRefres
         <div role="alert" className="p-3.5 rounded-lg bg-rose-950/45 border border-rose-700/70 flex items-start gap-2.5">
           <AlertCircle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
           <p className="text-xs text-rose-200 leading-relaxed min-w-0 break-words">
-            Last lookup failed at {formatTimestamp(publicIp.lastAttemptAt, timezone)}: {publicIp.error}
+            Last lookup failed at {formatTimestamp(publicIp.lastAttemptAt, timezone, timeFormat)}: {publicIp.error}
             {publicIp.ip && ' The address shown is from the last successful lookup.'}
           </p>
         </div>

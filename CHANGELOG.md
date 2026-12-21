@@ -1,9 +1,19 @@
 # OpenFareScraper-Proxy Changelog
 
 *Last updated: 2026-12-21*  
-*Current Version: v0.1.2*
+*Current Version: v0.1.3*
 
 ## Changelog
+
+### Release v0.1.3
+- The admin page heading is now **Dashboard**, without the helper text.
+- Added an **Application Version** card, laid out like OpenFareScraper's: the version pill and links to the website, release notes and Docker Hub, then a **Documentation, Help & Support** row with the developer's website, Report An Issue and Support OpenFareScraper-Proxy.
+- The version pill turns amber for a minor or patch update and rose for a major one, as in FlightSentry and OpenFareScraper. Nothing passes it a latest version until the update check in v0.1.12, so it stays grey. Added `src/utils/semver.ts`, copied from OpenFareScraper.
+- Added an **Application Timezone & Environment Time** card: the container's `TZ`, a clock that ticks every second, and a 12-hour or 24-hour display choice. Every time on the page follows the choice.
+- Added `GET` and `POST /api/settings`, for signed-in sessions only. `POST` takes `{"action": "setTimeFormat", "timeFormat": "12h" | "24h"}`, with the same-origin and JSON checks and 4 KB body limit as `/api/status`.
+- Added the `admin_settings` table. The time format defaults to 12-hour.
+- Removed the GitHub link from the footer. GitHub is reached through Release Notes and Report An Issue.
+- Added unit tests for the settings table, action and route, 24-hour times, the clock, version comparison and the version pill's title.
 
 ### Release v0.1.2
 - The admin page shows a Relay Status card: the version, the relay's state (running, not responding or not started), its uptime and start time, and the public IPv4 address with when it was checked and which service answered. A failed lookup shows the error, and the last address found is kept.

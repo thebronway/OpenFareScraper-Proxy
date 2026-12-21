@@ -1,3 +1,5 @@
+import type { TimeFormat } from '@/config/timeFormat';
+
 /** Formats whole seconds as "45s", "12m", "3h 12m" or "2d 4h". */
 export function formatUptime(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;
@@ -12,11 +14,38 @@ export function formatUptime(seconds: number): string {
  * Formats an ISO time in the container's timezone, always in en-US, so the server and the
  * browser produce the same text, as OpenFareScraper does. Returns fallback for a missing time.
  */
-export function formatTimestamp(iso: string | null, timezone: string, fallback = '—'): string {
+export function formatTimestamp(iso: string | null, timezone: string, timeFormat: TimeFormat = '12h', fallback = '—'): string {
   if (!iso) return fallback;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return fallback;
-  const options: Intl.DateTimeFormatOptions = { month: 'numeric', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' };
+  const options: Intl.DateTimeFormatOptions = {
+    month: 'numeric',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: timeFormat === '24h' ? 'h23' : 'h12',
+  };
+  try {
+    return new Intl.DateTimeFormat('en-US', { ...options, timeZone: timezone }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' }).format(date);
+  }
+}
+
+/** The Timezone card's live clock, such as "Mon, Dec 21, 2026, 2:43:05 PM", as in OpenFareScraper. */
+export function formatClock(date: Date, timezone: string, timeFormat: TimeFormat): string {
+  const options: Intl.DateTimeFormatOptions = {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: timeFormat === '24h' ? 'h23' : 'h12',
+  };
   try {
     return new Intl.DateTimeFormat('en-US', { ...options, timeZone: timezone }).format(date);
   } catch {

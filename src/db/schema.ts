@@ -45,4 +45,11 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     last_attempt_at INTEGER NOT NULL,
     error TEXT
   )`,
+  // Single row (id = 1): admin page preferences. time_format is '12h' or '24h'.
+  `CREATE TABLE IF NOT EXISTS admin_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    time_format TEXT NOT NULL DEFAULT '12h' CHECK (time_format IN ('12h', '24h')),
+    updated_at INTEGER NOT NULL
+  )`,
+  `INSERT OR IGNORE INTO admin_settings (id, time_format, updated_at) VALUES (1, '12h', 0)`,
 ];

@@ -1,12 +1,12 @@
 # OpenFareScraper-Proxy
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Version](https://img.shields.io/badge/version-v0.1.2-green.svg)
+![Version](https://img.shields.io/badge/version-v0.1.3-green.svg)
 
 ### A small self-hosted relay that lets [OpenFareScraper](https://github.com/thebronway/OpenFareScraper) search through another site's internet connection.
 Built with Next.js, SQLite, Node.js 24, and Docker.
 
-**Status:** In development. v0.1.2 adds the relay's status and public IP address to the admin page, which is reachable from the local network only, and lets the host change the admin username and password there. The relay does not forward traffic yet.
+**Status:** In development. The admin page, reachable from the local network only, shows the relay's status, public IP address, version and timezone, and lets the host change the admin username and password. v0.1.3 adds the version and timezone cards and a 12-hour or 24-hour time choice. The relay does not forward traffic yet.
 
 OpenFareScraper-Proxy runs at another site, such as a friend's or family member's home. OpenFareScraper's browser stays where it is, and only its traffic passes through the relay, so searches use that site's public IP address.
 

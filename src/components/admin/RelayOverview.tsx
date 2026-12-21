@@ -1,15 +1,20 @@
 'use client';
 
 import FloatingToast from '@/components/common/FloatingToast';
+import type { TimeFormat } from '@/config/timeFormat';
 import { useToast } from '@/hooks/useToast';
 import type { StatusReport } from '@/services/status/statusReport';
+import AppVersionCard from './AppVersionCard';
 import CredentialsCard from './CredentialsCard';
 import RelayStatusCard from './RelayStatusCard';
+import TimezoneCard from './TimezoneCard';
 import { useRelayStatus, type ActionResult } from './useRelayStatus';
+import { useTimeFormat } from './useTimeFormat';
 
 interface Props {
   initialReport: StatusReport;
   timezone: string;
+  initialTimeFormat: TimeFormat;
   username: string;
 }
 
@@ -22,9 +27,10 @@ function refreshToast(result: ActionResult): { message: string; type: 'success' 
   return { message: 'The public IP lookup is off.', type: 'success' };
 }
 
-/** The signed-in page: relay status and the admin credentials. */
-export default function RelayOverview({ initialReport, timezone, username }: Props) {
+/** The signed-in page: relay status, version, timezone and the admin credentials. */
+export default function RelayOverview({ initialReport, timezone, initialTimeFormat, username }: Props) {
   const { report, refreshing, refreshPublicIp } = useRelayStatus(initialReport);
+  const { timeFormat, saving, saveTimeFormat } = useTimeFormat(initialTimeFormat);
   const { toast, showToast, dismissToast, pauseToastTimer, resumeToastTimer } = useToast();
 
   const handleRefresh = async () => {
@@ -33,14 +39,19 @@ export default function RelayOverview({ initialReport, timezone, username }: Pro
     showToast(message, type);
   };
 
+  const handleTimeFormatChange = async (next: TimeFormat) => {
+    if (saving || next === timeFormat) return;
+    const result = await saveTimeFormat(next);
+    showToast(result.ok ? `Times now show in ${next === '24h' ? '24-hour' : '12-hour'} format.` : (result.error ?? 'The time format was not saved.'), result.ok ? 'success' : 'error');
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-100">Relay</h1>
-        <p className="text-xs text-gunmetal-muted mt-1 leading-relaxed">Manage this OpenFareScraper-Proxy relay.</p>
-      </div>
+      <h1 className="text-2xl font-bold text-slate-100">Dashboard</h1>
 
-      <RelayStatusCard report={report} timezone={timezone} refreshing={refreshing} onRefresh={() => void handleRefresh()} />
+      <RelayStatusCard report={report} timezone={timezone} timeFormat={timeFormat} refreshing={refreshing} onRefresh={() => void handleRefresh()} />
+      <AppVersionCard version={report.version} />
+      <TimezoneCard timezone={timezone} timeFormat={timeFormat} saving={saving} onTimeFormatChange={(next) => void handleTimeFormatChange(next)} />
       <CredentialsCard username={username} onSaved={(message) => showToast(message, 'success')} onError={(message) => showToast(message, 'error')} />
 
       <FloatingToast toast={toast} onDismiss={dismissToast} onPause={pauseToastTimer} onResume={resumeToastTimer} />
