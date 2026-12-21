@@ -16,8 +16,8 @@ OpenFareScraper-Proxy runs at another site, such as a friend's or family member'
 
 ## Planned Features
 - **Pairing Codes:** Add a relay to OpenFareScraper by pasting a code. Codes work once, expire after 15 minutes, and each paired instance can be revoked or re-paired.
-- **Encryption:** Traffic between OpenFareScraper and the relay is encrypted, and OpenFareScraper checks the relay's certificate fingerprint.
-- **Local Network Protection:** The relay refuses to reach the host's local network, and allows ports 443 and 80 only.
+- **Encryption:** Traffic between OpenFareScraper and the relay is encrypted. OpenFareScraper checks the relay's certificate fingerprint, and the relay accepts only paired OpenFareScraper instances, each identified by its own client certificate.
+- **Local Network Protection:** The relay refuses to reach the host's local network, allows HTTPS (port 443) only, and by default reaches Google Flights and KAYAK only.
 - **Admin Page:** On its own port, local network only by default, showing status, version, public IP address, paired instances and recent activity.
 - **Host Controls:** A pause switch and optional daily limits, so the host controls how much of their connection is used.
 - **Connection Options:** OpenFareScraper connects to the relay over a VPN or a forwarded port. A later release lets the relay connect to OpenFareScraper instead.
