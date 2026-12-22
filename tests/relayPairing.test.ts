@@ -3,14 +3,16 @@ import type { AddressInfo } from 'node:net';
 import tls from 'node:tls';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase, type Db } from '@/db/index';
-import { countPairedInstances, listPairedInstances } from '@/db/pairedInstances';
+import { countPairedInstances, deletePairedInstance, listPairedInstances } from '@/db/pairedInstances';
 import { getPairingCode } from '@/db/pairingCode';
 import { insertRelayCertificateIfMissing } from '@/db/relayCertificate';
-import { currentSecureContextState, reloadSecureContextIfChanged, trustedCertificates } from '@/relay/certificateReload';
+import { currentSecureContextState, reloadSecureContextIfChanged } from '@/relay/certificateReload';
 import { PairingRateLimiter } from '@/relay/pairingRateLimiter';
 import { createRelayAccess } from '@/relay/relayAccess';
 import { createRelayServer, NOT_IMPLEMENTED_MESSAGE } from '@/relay/server';
 import { decodePairingCode } from '@/services/pairing/pairingCodeFormat';
+import { handlePairingAction } from '@/services/pairing/pairingActions';
+import { replaceRelayCertificateNow } from '@/services/tls/relayCertificate';
 import { createPairingCode } from '@/services/pairing/pairingCodes';
 import { generateRelayCertificate, type GeneratedCertificate } from '@/services/tls/certificateGenerator';
 import { makeClientCertificate } from './helpers/clientCertificates';
@@ -20,6 +22,7 @@ let client: GeneratedCertificate;
 let db: Db;
 let server: https.Server;
 let port: number;
+let reload: () => void;
 
 beforeAll(async () => {
   [relayCert, client] = await Promise.all([generateRelayCertificate(Date.now()), makeClientCertificate()]);
@@ -28,13 +31,12 @@ beforeAll(async () => {
 /** Wires the server as src/relay/main.ts does, with a real database. */
 async function startRelay(limiter?: PairingRateLimiter): Promise<void> {
   let state = currentSecureContextState(db, relayCert.fingerprint);
-  const access = createRelayAccess(db, {
-    limiter,
-    onPaired: () => {
-      state = reloadSecureContextIfChanged(db, server, state);
-    },
-  });
-  server = createRelayServer(relayCert, access, trustedCertificates(db));
+  // The relay runs this every 2 seconds, and straight after a pairing
+  reload = () => {
+    state = reloadSecureContextIfChanged(db, server, state);
+  };
+  const access = createRelayAccess(db, { limiter, onPaired: () => reload() });
+  server = createRelayServer(relayCert, access);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   port = (server.address() as AddressInfo).port;
 }
@@ -142,5 +144,113 @@ describe('pairing over the relay port', () => {
     expect(status(limited)).toBe('429');
     expect(limited).toMatch(/Retry-After: \d+/i);
     expect(getPairingCode(db)?.failedAttempts).toBe(2);
+  });
+});
+
+/** A paired connection that sends nothing and stays open. Resolves once it is open; closed resolves when the relay closes it. */
+async function holdOpen(identity: GeneratedCertificate): Promise<{ closed: Promise<string> }> {
+  return new Promise((resolveOpen, reject) => {
+    let data = '';
+    let markClosed: (value: string) => void = () => undefined;
+    const closed = new Promise<string>((resolve) => (markClosed = resolve));
+    const socket = tls.connect(
+      { host: '127.0.0.1', port, ca: relayCert.certPem, minVersion: 'TLSv1.3', cert: identity.certPem, key: identity.keyPem, checkServerIdentity: () => undefined },
+      // Give the relay a moment to check the certificate before reporting the connection open
+      () => setTimeout(() => resolveOpen({ closed }), 50)
+    );
+    socket.setEncoding('utf8');
+    socket.on('data', (chunk) => (data += chunk));
+    socket.on('close', () => markClosed(data));
+    socket.on('error', (error: NodeJS.ErrnoException) => (error.code === 'ECONNRESET' ? markClosed(data) : reject(error)));
+  });
+}
+
+async function pairClient(identity: GeneratedCertificate): Promise<void> {
+  const code = decodePairingCode(newCode())!;
+  expect(status(await exchange(pairRequest(code.secret), identity, code.fingerprint))).toBe('201');
+}
+
+describe('revoking and re-pairing over the relay port', () => {
+  it('closes an open connection when its instance is revoked, and refuses new ones', async () => {
+    await startRelay();
+    await pairClient(client);
+    const held = await holdOpen(client);
+    const [instance] = listPairedInstances(db);
+    handlePairingAction(db, { action: 'revokeInstance', instanceId: instance.id }, { version: 'test', now: Date.now() });
+    // Refused before the relay reloads, since every handshake checks the database
+    expect(await exchange(GET, client)).toBe('');
+    reload();
+    expect(await held.closed).toBe('');
+  });
+
+  it('keeps connections from instances still paired', async () => {
+    await startRelay();
+    const other = await makeClientCertificate();
+    await pairClient(client);
+    const { code } = createPairingCode(db, { instanceName: 'Second', address: `127.0.0.1:${port}`, relayFingerprint: relayCert.fingerprint, now: Date.now() });
+    expect(status(await exchange(pairRequest(decodePairingCode(code)!.secret), other))).toBe('201');
+    const kept = await holdOpen(other);
+    const dropped = await holdOpen(client);
+    deletePairedInstance(db, listPairedInstances(db).find((i) => i.name === 'OpenFareScraper Dev')!.id);
+    reload();
+    expect(await dropped.closed).toBe('');
+    expect(status(await exchange(GET, other))).toBe('501');
+    let keptOpen = true;
+    void kept.closed.then(() => (keptOpen = false));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(keptOpen).toBe(true);
+  });
+
+  it('re-pairs with a new certificate, closing the old one', async () => {
+    await startRelay();
+    const replacement = await makeClientCertificate();
+    await pairClient(client);
+    const held = await holdOpen(client);
+    const [instance] = listPairedInstances(db);
+    const result = handlePairingAction(db, { action: 'createRepairCode', instanceId: instance.id, address: `127.0.0.1:${port}` }, { version: 'test', now: Date.now() });
+    // The old certificate keeps working until the new one pairs
+    expect(status(await exchange(GET, client))).toBe('501');
+
+    const code = decodePairingCode(result.body.code as string)!;
+    expect(status(await exchange(pairRequest(code.secret), replacement))).toBe('201');
+    expect(listPairedInstances(db)).toEqual([expect.objectContaining({ id: instance.id, name: 'OpenFareScraper Dev', fingerprint: replacement.fingerprint })]);
+    expect(await held.closed).toBe('');
+    expect(await exchange(GET, client)).toBe('');
+    expect(status(await exchange(GET, replacement))).toBe('501');
+  });
+
+  it('closes every open paired connection when the relay certificate is replaced', async () => {
+    await startRelay();
+    await pairClient(client);
+    const held = await holdOpen(client);
+    await replaceRelayCertificateNow(db, Date.now());
+    reload();
+    expect(await held.closed).toBe('');
+  });
+
+  it('accepts two paired certificates with the same subject name', async () => {
+    await startRelay();
+    const sameName = await makeClientCertificate();
+    await pairClient(client);
+    const { code } = createPairingCode(db, { instanceName: 'Second', address: `127.0.0.1:${port}`, relayFingerprint: relayCert.fingerprint, now: Date.now() });
+    expect(status(await exchange(pairRequest(decodePairingCode(code)!.secret), sameName))).toBe('201');
+    expect(status(await exchange(GET, client))).toBe('501');
+    expect(status(await exchange(GET, sameName))).toBe('501');
+  });
+
+  it('refuses a paired certificate once it has expired', async () => {
+    await startRelay();
+    await pairClient(client);
+    db.prepare('UPDATE paired_instances SET expires_at = ?').run(Date.now() - 1);
+    expect(await exchange(GET, client)).toBe('');
+  });
+
+  it('records when a paired instance last connected', async () => {
+    await startRelay();
+    await pairClient(client);
+    expect(listPairedInstances(db)[0].lastConnectedAt).toBeNull();
+    const before = Date.now();
+    await exchange(GET, client);
+    expect(listPairedInstances(db)[0].lastConnectedAt).toBeGreaterThanOrEqual(before);
   });
 });

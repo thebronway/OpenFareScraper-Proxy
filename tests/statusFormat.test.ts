@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatClock, formatCountdown, formatTimestamp, formatUptime, lookupHost } from '@/components/admin/statusFormat';
+import { formatClock, formatCountdown, formatLastConnected, formatTimestamp, formatUptime, lookupHost, shortFingerprint } from '@/components/admin/statusFormat';
 
 describe('formatUptime', () => {
   it.each([
@@ -66,5 +66,29 @@ describe('formatCountdown', () => {
     [-5000, '0:00'],
   ])('formats %i ms as %s', (ms, expected) => {
     expect(formatCountdown(ms)).toBe(expected);
+  });
+});
+
+describe('shortFingerprint', () => {
+  it('keeps the first and last 3 bytes', () => {
+    const full = '48:95:5C:82:AD:75:F9:C6:3E:24:88:AC:D1:53:D5:64:8A:4D:48:6C:30:C8:96:EC:C0:36:8F:4A:7B:B3:F9:2D';
+    expect(shortFingerprint(full)).toBe('48:95:5C…B3:F9:2D');
+  });
+
+  it('leaves a short value alone', () => {
+    expect(shortFingerprint('AA:BB')).toBe('AA:BB');
+  });
+});
+
+describe('formatLastConnected', () => {
+  const NOW = Date.UTC(2026, 11, 21, 12);
+  it.each([
+    [null, 'Never connected'],
+    ['nonsense', 'Never connected'],
+    [new Date(NOW - 30_000).toISOString(), 'Connected just now'],
+    [new Date(NOW - 12 * 60_000).toISOString(), 'Connected 12m ago'],
+    [new Date(NOW - 26 * 3_600_000).toISOString(), 'Connected 1d 2h ago'],
+  ])('%s is %s', (iso, text) => {
+    expect(formatLastConnected(iso, NOW)).toBe(text);
   });
 });

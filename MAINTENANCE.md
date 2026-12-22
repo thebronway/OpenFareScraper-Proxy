@@ -183,6 +183,7 @@ curl -sS -m 5 http://127.0.0.1:4101/
 ```bash
 ./scripts/probe-pairing.sh '<ofsp1:code>' --address 127.0.0.1:4111   # pair, then check
 ./scripts/probe-pairing.sh                                            # check the relay paired last
+./scripts/probe-pairing.sh --hold --address 127.0.0.1:4111            # hold a paired connection until a revoke or re-pair closes it
 ```
 
 `--address` overrides the address in the code. The probe keeps its key and the paired relay in `.probe/`. Delete that folder to start as a new instance.

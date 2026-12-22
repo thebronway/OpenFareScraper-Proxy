@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { SCHEMA_STATEMENTS } from './schema';
+import { ADDED_COLUMNS, SCHEMA_STATEMENTS } from './schema';
 
 export type Db = Database.Database;
 
@@ -31,7 +31,20 @@ export function openDatabase(databasePath: string): Db {
   for (const statement of SCHEMA_STATEMENTS) {
     db.exec(statement);
   }
+  addMissingColumns(db);
   return db;
+}
+
+/** Adds columns from later versions. The write lock stops the admin server and the relay both adding one at start. */
+export function addMissingColumns(db: Db): void {
+  db.transaction(() => {
+    for (const { table, column, definition } of ADDED_COLUMNS) {
+      const columns = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+      if (!columns.some((existing) => existing.name === column)) {
+        db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+      }
+    }
+  }).immediate();
 }
 
 let shared: Db | undefined;

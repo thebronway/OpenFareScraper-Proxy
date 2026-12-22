@@ -68,7 +68,8 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     cert_pem TEXT NOT NULL,
     fingerprint TEXT NOT NULL UNIQUE,
     paired_at INTEGER NOT NULL,
-    expires_at INTEGER NOT NULL
+    expires_at INTEGER NOT NULL,
+    last_connected_at INTEGER
   )`,
   // Single row (id = 1): the active pairing code. Only the SHA-256 hash of its secret is stored.
   `CREATE TABLE IF NOT EXISTS pairing_code (
@@ -80,7 +81,8 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL,
     failed_attempts INTEGER NOT NULL DEFAULT 0,
-    used_at INTEGER
+    used_at INTEGER,
+    replaces_instance_id INTEGER
   )`,
   // Single row (id = 1): the address OpenFareScraper uses to reach the relay, as host:port.
   `CREATE TABLE IF NOT EXISTS relay_endpoint (
@@ -88,4 +90,15 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     address TEXT NOT NULL,
     updated_at INTEGER NOT NULL
   )`,
+];
+
+/**
+ * Columns added after their table was first released. openDatabase() adds any that are missing, so databases
+ * made by an earlier version gain them. Every column here is also in its CREATE TABLE statement above.
+ */
+export const ADDED_COLUMNS: readonly { table: string; column: string; definition: string }[] = [
+  // v0.1.6: when the instance last opened a connection with its paired certificate
+  { table: 'paired_instances', column: 'last_connected_at', definition: 'INTEGER' },
+  // v0.1.6: the paired instance a re-pair code gives a new certificate, or NULL for a new instance
+  { table: 'pairing_code', column: 'replaces_instance_id', definition: 'INTEGER' },
 ];

@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { AlertTriangle, Copy, Link2, Loader2, X } from 'lucide-react';
+import { forwardRef, useEffect, useRef, useState, type FormEvent } from 'react';
+import { AlertTriangle, Copy, Link2, Loader2, RefreshCw, X } from 'lucide-react';
 import { copyOrSelect } from '@/components/common/copyText';
 import type { TimeFormat } from '@/config/timeFormat';
 import type { StatusReport } from '@/services/status/statusReport';
@@ -15,8 +15,11 @@ interface Props {
   relayRunning: boolean;
   timezone: string;
   timeFormat: TimeFormat;
+  /** The paired instance a new code will re-pair, or null to pair a new instance. */
+  repairTarget: { id: number; name: string } | null;
   onCreate: (instanceName: string, address: string) => void;
   onCancel: () => void;
+  onCancelRepair: () => void;
   onCopied: (message: string, type: 'success' | 'error') => void;
 }
 
@@ -41,14 +44,22 @@ function useTimeLeft(expiresAt: string | null): number {
   return expiresAt ? Date.parse(expiresAt) - now : 0;
 }
 
-/** Creates a one-time pairing code for an OpenFareScraper instance, and shows it once. */
-export default function PairingCard({ pairing, newCode, busy, relayRunning, timezone, timeFormat, onCreate, onCancel, onCopied }: Props) {
-  const [instanceName, setInstanceName] = useState('');
+/** Creates a one-time pairing or re-pair code for an OpenFareScraper instance, and shows it once. */
+const PairingCard = forwardRef<HTMLElement, Props>(function PairingCard(
+  { pairing, newCode, busy, relayRunning, timezone, timeFormat, repairTarget, onCreate, onCancel, onCancelRepair, onCopied },
+  ref
+) {
+  const [typedName, setTypedName] = useState('');
+  const instanceName = repairTarget ? repairTarget.name : typedName;
   // null until edited, so the field follows the saved or suggested address as it arrives
   const [addressInput, setAddressInput] = useState<string | null>(null);
   const codeRef = useRef<HTMLParagraphElement>(null);
   const address = addressInput ?? pairing.address ?? pairing.suggestedAddress ?? '';
-  const full = pairing.instances.length >= pairing.maxInstances;
+  const [changingAddress, setEditingAddress] = useState(false);
+  // The field opens when Change is pressed, or when there is no address to offer
+  const editingAddress = changingAddress || address === '';
+  // A re-pair replaces a certificate, so the instance limit does not apply to it
+  const full = !repairTarget && pairing.instances.length >= pairing.maxInstances;
   const timeLeft = useTimeLeft(newCode?.expiresAt ?? null);
   const code = pairing.code;
   const hiddenActiveCode = !newCode && code?.state === 'active' ? code : null;
@@ -68,7 +79,7 @@ export default function PairingCard({ pairing, newCode, busy, relayRunning, time
   };
 
   return (
-    <section className="bg-gunmetal-card border border-gunmetal-border rounded-lg shadow-sm p-4 sm:p-5 space-y-4">
+    <section ref={ref} className="bg-gunmetal-card border border-gunmetal-border rounded-lg shadow-sm p-4 sm:p-5 space-y-4 scroll-mt-20">
       <div className="flex items-center gap-2.5">
         <Link2 className="h-4 w-4 text-slate-300" />
         <h3 className="text-sm font-bold text-slate-100">Pair an Instance</h3>
@@ -78,7 +89,9 @@ export default function PairingCard({ pairing, newCode, busy, relayRunning, time
         <div className={`${TILE_CLASS} space-y-3`}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className={TILE_LABEL_CLASS}>Pairing Code for {code.instanceName}</p>
+              <p className={TILE_LABEL_CLASS}>
+                {code.repair ? 'Re-pair Code' : 'Pairing Code'} for {code.instanceName}
+              </p>
               <p ref={codeRef} className="mt-1.5 text-sm font-semibold text-slate-100 font-mono break-all select-all">
                 {newCode.code}
               </p>
@@ -109,7 +122,7 @@ export default function PairingCard({ pairing, newCode, busy, relayRunning, time
       {hiddenActiveCode && (
         <div className={`${TILE_CLASS} flex flex-wrap items-center justify-between gap-3`}>
           <p className="text-xs text-slate-300 leading-relaxed min-w-0">
-            A code for {hiddenActiveCode.instanceName} is active until {formatTimestamp(hiddenActiveCode.expiresAt, timezone, timeFormat)}. It was shown once when it
+            A {hiddenActiveCode.repair ? 're-pair ' : ''}code for {hiddenActiveCode.instanceName} is active until {formatTimestamp(hiddenActiveCode.expiresAt, timezone, timeFormat)}. It was shown once when it
             was created. Create a new code to see one.
           </p>
           <button type="button" onClick={onCancel} disabled={busy} className={`${SECONDARY_BUTTON_CLASS} hover:text-rose-200 hover:bg-rose-950/40 hover:border-rose-800/60`}>
@@ -135,27 +148,55 @@ export default function PairingCard({ pairing, newCode, busy, relayRunning, time
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label htmlFor="pairing-instance-name" className={LABEL_CLASS}>
-              Instance Name *
-            </label>
+      {repairTarget && (
+        <div className="p-3.5 rounded-lg bg-sky-950/40 border border-sky-800/60 flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <RefreshCw className="h-4 w-4 text-sky-300 shrink-0 mt-0.5" />
+            <p className="text-xs text-sky-100 leading-relaxed">
+              Re-pairing {repairTarget.name}. The certificate it pairs with replaces the current one. Until then, {repairTarget.name} keeps working with
+              its current certificate.
+            </p>
+          </div>
+          <button type="button" onClick={onCancelRepair} disabled={busy} className={SECONDARY_BUTTON_CLASS}>
+            <X className="h-3.5 w-3.5" />
+            Cancel Re-pair
+          </button>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <div>
+          <label htmlFor="pairing-instance-name" className={LABEL_CLASS}>
+            Instance Name *
+          </label>
+          <div className="flex flex-col sm:flex-row gap-3">
             <input
               id="pairing-instance-name"
               type="text"
               autoComplete="off"
               maxLength={NAME_MAX_LENGTH}
               disabled={busy || full}
+              readOnly={repairTarget !== null}
               value={instanceName}
-              onChange={(e) => setInstanceName(e.target.value)}
+              onChange={(e) => setTypedName(e.target.value)}
               placeholder="OpenFareScraper Production"
-              className={INPUT_CLASS}
+              className={`${INPUT_CLASS} sm:flex-1 read-only:text-slate-400 read-only:cursor-not-allowed`}
             />
+            <button
+              type="submit"
+              disabled={busy || full || instanceName.trim() === '' || address.trim() === ''}
+              className="shrink-0 min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-lg bg-slate-800/75 hover:bg-slate-700/85 border border-slate-500/80 hover:border-slate-400 text-slate-100 hover:text-white font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-sm transition-colors disabled:opacity-45 disabled:pointer-events-none cursor-pointer"
+            >
+              {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>{busy ? 'Working...' : repairTarget ? 'Create Re-pair Code' : 'Create Pairing Code'}</span>
+            </button>
           </div>
+        </div>
+
+        {editingAddress ? (
           <div>
             <label htmlFor="pairing-address" className={LABEL_CLASS}>
-              Relay Address *
+              Address OpenFareScraper Connects To *
             </label>
             <input
               id="pairing-address"
@@ -167,31 +208,36 @@ export default function PairingCard({ pairing, newCode, busy, relayRunning, time
               disabled={busy || full}
               value={address}
               onChange={(e) => setAddressInput(e.target.value)}
-              placeholder="203.0.113.5:4101"
+              placeholder="relay.example.com:4101"
               className={`${INPUT_CLASS} font-mono`}
             />
+            <p className="mt-1.5 text-xs text-gunmetal-muted leading-relaxed">
+              As host:port. With a forwarded port, use this site&apos;s DDNS name or public IP address and the relay port. A DDNS name keeps working when
+              the IP address changes. Over a VPN, use the relay&apos;s VPN address.
+            </p>
           </div>
-        </div>
-        <p className="text-xs text-gunmetal-muted leading-relaxed">
-          The address OpenFareScraper uses to reach this relay, as host:port. It starts as this site&apos;s public IP address and relay port, for a forwarded
-          port. Over a VPN, enter the relay&apos;s VPN address instead.
-        </p>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        ) : (
           <p className="text-xs text-gunmetal-muted">
-            {full
-              ? `The relay has ${pairing.maxInstances} paired instances, the most it allows.`
-              : 'The code expires after 15 minutes, works once, and stops working after 5 wrong attempts. A new code replaces the last one.'}
+            OpenFareScraper will connect to <span className="font-mono text-slate-200">{address}</span>.{' '}
+            <button
+              type="button"
+              onClick={() => setEditingAddress(true)}
+              disabled={busy || full}
+              className="font-semibold text-slate-300 hover:text-white underline underline-offset-2 cursor-pointer disabled:opacity-45 disabled:pointer-events-none"
+            >
+              Change
+            </button>
           </p>
-          <button
-            type="submit"
-            disabled={busy || full || instanceName.trim() === '' || address.trim() === ''}
-            className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-lg bg-slate-800/75 hover:bg-slate-700/85 border border-slate-500/80 hover:border-slate-400 text-slate-100 hover:text-white font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-sm transition-colors disabled:opacity-45 disabled:pointer-events-none cursor-pointer"
-          >
-            {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>{busy ? 'Working...' : 'Create Pairing Code'}</span>
-          </button>
-        </div>
+        )}
+
+        <p className="text-xs text-gunmetal-muted">
+          {full
+            ? `The relay has ${pairing.maxInstances} paired instances, the most it allows.`
+            : 'The code expires after 15 minutes, works once, and stops working after 5 wrong attempts. A new code replaces the last one.'}
+        </p>
       </form>
     </section>
   );
-}
+});
+
+export default PairingCard;

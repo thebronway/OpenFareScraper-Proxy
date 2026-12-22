@@ -40,10 +40,13 @@ export interface NewPairingCode {
   expiresAt: number;
 }
 
-/** Creates a code in place of any earlier one. The code is returned once and only its secret's hash is kept. */
+/**
+ * Creates a code in place of any earlier one. The code is returned once and only its secret's hash is kept.
+ * With replacesInstanceId it is a re-pair code: the certificate it pairs replaces that instance's certificate.
+ */
 export function createPairingCode(
   db: Db,
-  input: { instanceName: string; address: string; relayFingerprint: string; now: number }
+  input: { instanceName: string; address: string; relayFingerprint: string; now: number; replacesInstanceId?: number }
 ): NewPairingCode {
   const secret = randomBytes(PAIRING_SECRET_BYTES).toString('base64url');
   const expiresAt = input.now + PAIRING_CODE_TTL_MS;
@@ -54,6 +57,7 @@ export function createPairingCode(
     relayFingerprint: input.relayFingerprint,
     createdAt: input.now,
     expiresAt,
+    replacesInstanceId: input.replacesInstanceId ?? null,
   });
   return { code: encodePairingCode({ address: input.address, fingerprint: input.relayFingerprint, secret }), expiresAt };
 }

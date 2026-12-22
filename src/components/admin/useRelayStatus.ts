@@ -82,10 +82,15 @@ export function useRelayStatus(initialReport: StatusReport) {
     }
   }, []);
 
-  const createPairingCode = useCallback(async (instanceName: string, address: string): Promise<ActionResult> => {
+  /** With repairInstanceId, creates a re-pair code that gives that instance a new certificate. */
+  const createPairingCode = useCallback(async (instanceName: string, address: string, repairInstanceId?: number): Promise<ActionResult> => {
     setPairingBusy(true);
     try {
-      const { ok, data } = await postAction('/api/pairing', { action: 'createCode', instanceName, address });
+      const body =
+        repairInstanceId === undefined
+          ? { action: 'createCode', instanceName, address }
+          : { action: 'createRepairCode', instanceId: repairInstanceId, address };
+      const { ok, data } = await postAction('/api/pairing', body);
       if (data.report) setReport(data.report);
       if (ok && data.code && data.expiresAt) {
         setNewCode({ code: data.code, expiresAt: data.expiresAt });
@@ -106,6 +111,19 @@ export function useRelayStatus(initialReport: StatusReport) {
       if (data.report) setReport(data.report);
       if (ok) setNewCode(null);
       return ok ? { ok, report: data.report } : { ok, error: data.error ?? 'The pairing code was not cancelled.' };
+    } catch {
+      return { ok: false, error: 'Network error. Check the connection to the relay.' };
+    } finally {
+      setPairingBusy(false);
+    }
+  }, []);
+
+  const revokeInstance = useCallback(async (instanceId: number): Promise<ActionResult> => {
+    setPairingBusy(true);
+    try {
+      const { ok, data } = await postAction('/api/pairing', { action: 'revokeInstance', instanceId });
+      if (data.report) setReport(data.report);
+      return ok ? { ok, report: data.report } : { ok, error: data.error ?? 'The instance was not revoked.' };
     } catch {
       return { ok: false, error: 'Network error. Check the connection to the relay.' };
     } finally {
@@ -144,5 +162,6 @@ export function useRelayStatus(initialReport: StatusReport) {
     newCode: visibleCode,
     createPairingCode,
     cancelPairingCode,
+    revokeInstance,
   };
 }

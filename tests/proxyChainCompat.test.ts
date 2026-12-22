@@ -55,8 +55,7 @@ async function startRelay(seen: SeenConnect[]): Promise<number> {
       isPairingOpen: () => false,
       pairingRetryAfter: () => 0,
       pair: () => ({ status: 410, body: {} }),
-    },
-    [clientCert.certPem]
+    }
   );
   // Runs before the relay's own handler, which ends the socket
   server.prependListener('connect', (req: http.IncomingMessage) => {

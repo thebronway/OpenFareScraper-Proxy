@@ -43,24 +43,65 @@ export interface PairingResponse {
 
 /** What the relay asks about each connection. The relay process answers from the database. */
 export interface RelayAccess {
+  /** True if the certificate with this SHA-256 fingerprint is paired and has not expired. */
   isPaired(fingerprint: string): boolean;
   /** True while a pairing code is active, so one connection without a paired certificate may pair. */
   isPairingOpen(): boolean;
   /** Called once per pairing request, before the body is read, to apply the rate limit. Returns seconds to wait, or 0. */
   pairingRetryAfter(remoteAddress: string): number;
   pair(request: PairingRequest): PairingResponse;
+  /** Called when a paired certificate opens a connection, to record when the instance last connected. */
+  recordConnection?(fingerprint: string): void;
 }
 
 /**
- * TLS settings for the relay port, used at start and by setSecureContext() when the certificate or the
- * paired instances change. Both ends are Node.js, so only TLS 1.3 is accepted. ca holds only the paired
- * certificates, never the public CA list, so no other client certificate verifies.
+ * TLS settings for the relay port, used at start and by setSecureContext() when the certificate is replaced.
+ * Both ends are Node.js, so only TLS 1.3 is accepted. Client certificates are trusted by fingerprint, not by a
+ * TLS trusted list: OpenSSL finds trusted certificates by subject name, so two paired certificates with the same
+ * name would refuse one of them. The handshake still proves the client holds the certificate's private key.
  */
-export function relaySecureContextOptions(credentials: RelayCredentials, trustedCertificates: readonly string[] = []): SecureContextOptions {
-  return { key: credentials.keyPem, cert: credentials.certPem, minVersion: 'TLSv1.3', ca: [...trustedCertificates] };
+export function relaySecureContextOptions(credentials: RelayCredentials): SecureContextOptions {
+  return { key: credentials.keyPem, cert: credentials.certPem, minVersion: 'TLSv1.3' };
 }
 
 type ConnectionKind = 'paired' | 'pairing';
+
+/** Each relay server's open paired connections, by client certificate fingerprint. */
+const pairedConnections = new WeakMap<https.Server, Map<string, Set<TLSSocket>>>();
+
+function trackPairedConnection(server: https.Server, fingerprint: string, socket: TLSSocket): void {
+  const byFingerprint = pairedConnections.get(server);
+  if (!byFingerprint) return;
+  let sockets = byFingerprint.get(fingerprint);
+  if (!sockets) {
+    sockets = new Set();
+    byFingerprint.set(fingerprint, sockets);
+  }
+  sockets.add(socket);
+  socket.once('close', () => {
+    sockets.delete(socket);
+    if (sockets.size === 0 && byFingerprint.get(fingerprint) === sockets) byFingerprint.delete(fingerprint);
+  });
+}
+
+/**
+ * Closes every open connection whose client certificate is no longer paired, as after a revoke, a re-pair or
+ * a replaced relay certificate. Returns how many were closed.
+ */
+export function closeConnectionsNotPaired(server: https.Server, isPaired: (fingerprint: string) => boolean): number {
+  const byFingerprint = pairedConnections.get(server);
+  if (!byFingerprint) return 0;
+  let closed = 0;
+  for (const [fingerprint, sockets] of byFingerprint) {
+    if (isPaired(fingerprint)) continue;
+    for (const socket of sockets) {
+      socket.destroy();
+      closed += 1;
+    }
+    byFingerprint.delete(fingerprint);
+  }
+  return closed;
+}
 
 const pairingBodySchema = z.object({ secret: z.string().min(1).max(200) }).strict();
 
@@ -125,14 +166,16 @@ function handlePairingRequest(req: http.IncomingMessage, res: http.ServerRespons
 
 /**
  * Creates the relay listener, on TLS only. Every client is asked for a certificate. A connection with a
- * paired certificate gets 501 for now, as the relay forwards nothing yet. Without one, the connection is
+ * paired, unexpired certificate gets 501 for now, as the relay forwards nothing yet. Without one, the connection is
  * closed straight after the handshake, unless a pairing code is active: then it may send one POST /pair.
+ * Paired connections are tracked, so closeConnectionsNotPaired() can close them when trust is withdrawn.
  */
-export function createRelayServer(credentials: RelayCredentials, access: RelayAccess, trustedCertificates: readonly string[] = []): https.Server {
+export function createRelayServer(credentials: RelayCredentials, access: RelayAccess): https.Server {
   const kinds = new WeakMap<TLSSocket, ConnectionKind>();
 
   const server = https.createServer(
-    { ...relaySecureContextOptions(credentials, trustedCertificates), requestCert: true, rejectUnauthorized: false },
+    // A client certificate is asked for but not checked against a CA, so the fingerprint check below decides
+    { ...relaySecureContextOptions(credentials), requestCert: true, rejectUnauthorized: false },
     (req, res) => {
       const socket = req.socket as TLSSocket;
       if (kinds.get(socket) === 'pairing') {
@@ -147,11 +190,14 @@ export function createRelayServer(credentials: RelayCredentials, access: RelayAc
     }
   );
 
+  pairedConnections.set(server, new Map());
+
   server.on('secureConnection', (socket: TLSSocket) => {
     let kind: ConnectionKind | undefined;
+    let peer: ReturnType<typeof peerCertificate>;
     try {
-      const peer = peerCertificate(socket);
-      if (socket.authorized && peer && access.isPaired(peer.fingerprint)) kind = 'paired';
+      peer = peerCertificate(socket);
+      if (peer && access.isPaired(peer.fingerprint)) kind = 'paired';
       else if (access.isPairingOpen()) kind = 'pairing';
     } catch (error) {
       console.error('[Relay] Could not check a connection:', error);
@@ -161,7 +207,16 @@ export function createRelayServer(credentials: RelayCredentials, access: RelayAc
       return;
     }
     kinds.set(socket, kind);
-    if (kind === 'pairing') socket.setTimeout(PAIRING_SOCKET_TIMEOUT_MS, () => socket.destroy());
+    if (kind === 'pairing') {
+      socket.setTimeout(PAIRING_SOCKET_TIMEOUT_MS, () => socket.destroy());
+      return;
+    }
+    trackPairedConnection(server, peer!.fingerprint, socket);
+    try {
+      access.recordConnection?.(peer!.fingerprint);
+    } catch (error) {
+      console.error('[Relay] Could not record a connection:', error);
+    }
   });
 
   server.on('connect', (req: http.IncomingMessage, socket: Duplex) => {

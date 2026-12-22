@@ -2,18 +2,16 @@ import type https from 'node:https';
 import type { Db } from '@/db/index';
 import { listPairedInstances } from '@/db/pairedInstances';
 import { getRelayCertificate } from '@/db/relayCertificate';
-import { relaySecureContextOptions } from './server';
+import { closeConnectionsNotPaired, relaySecureContextOptions } from './server';
+
+/** How often the relay checks the database for a replaced certificate or a change to the paired instances. */
+export const TRUST_RELOAD_INTERVAL_MS = 2_000;
 
 export interface SecureContextState {
   /** The relay certificate fingerprint in use. */
   fingerprint: string;
-  /** Fingerprints of the trusted client certificates in use, sorted. */
+  /** Fingerprints of the paired client certificates, sorted, as last seen. */
   trusted: string;
-}
-
-/** The PEM certificates of every paired instance, for the relay port's trusted list. */
-export function trustedCertificates(db: Db): string[] {
-  return listPairedInstances(db).map((instance) => instance.certPem);
 }
 
 function trustedKey(db: Db): string {
@@ -28,21 +26,25 @@ export function currentSecureContextState(db: Db, fingerprint: string): SecureCo
 }
 
 /**
- * Loads the stored certificate and trusted list into the running server when either differs from the ones in use.
- * New connections use them straight away; open connections keep the old ones until they close.
- * Returns the state now in use.
+ * Loads a replaced relay certificate into the running server, for new connections; open ones keep the old
+ * certificate until they close. When the paired instances change, closes open connections from certificates
+ * no longer paired, as after a revoke or re-pair. New connections check the database, so they are refused
+ * straight away. Returns the state now in use.
  */
 export function reloadSecureContextIfChanged(db: Db, server: https.Server, current: SecureContextState): SecureContextState {
   const stored = getRelayCertificate(db);
   if (!stored) return current;
   const next = { fingerprint: stored.fingerprint, trusted: trustedKey(db) };
   if (next.fingerprint === current.fingerprint && next.trusted === current.trusted) return current;
-  server.setSecureContext(relaySecureContextOptions(stored, trustedCertificates(db)));
   if (next.fingerprint !== current.fingerprint) {
+    server.setSecureContext(relaySecureContextOptions(stored));
     console.log(`[Relay] Loaded the replaced TLS certificate (SHA-256 ${stored.fingerprint})`);
   }
   if (next.trusted !== current.trusted) {
-    console.log(`[Relay] Loaded the paired instances (${next.trusted ? next.trusted.split(',').length : 0} trusted)`);
+    const trusted = new Set(next.trusted ? next.trusted.split(',') : []);
+    console.log(`[Relay] Loaded the paired instances (${trusted.size} trusted)`);
+    const closed = closeConnectionsNotPaired(server, (fingerprint) => trusted.has(fingerprint));
+    if (closed > 0) console.log(`[Relay] Closed ${closed} connection(s) from certificates no longer paired`);
   }
   return next;
 }

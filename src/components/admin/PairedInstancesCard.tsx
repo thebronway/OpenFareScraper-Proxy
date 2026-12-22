@@ -1,21 +1,42 @@
 'use client';
 
-import { MonitorSmartphone } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { MonitorSmartphone, RefreshCw, Trash2 } from 'lucide-react';
 import type { TimeFormat } from '@/config/timeFormat';
 import type { StatusReport } from '@/services/status/statusReport';
-import { formatTimestamp } from './statusFormat';
+import { useHydrated } from '@/hooks/useHydrated';
+import { formatLastConnected, formatTimestamp, shortFingerprint } from './statusFormat';
+
+export type PairedInstanceSummary = StatusReport['pairing']['instances'][number];
 
 interface Props {
   pairing: StatusReport['pairing'];
   timezone: string;
   timeFormat: TimeFormat;
+  busy: boolean;
+  onRepair: (instance: PairedInstanceSummary) => void;
+  onRevoke: (instance: PairedInstanceSummary) => void;
 }
 
-const TILE_LABEL_CLASS = 'text-[11px] font-bold uppercase tracking-wider text-slate-400';
+const ICON_BUTTON_CLASS =
+  'min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] inline-flex items-center justify-center rounded-md bg-gunmetal-card hover:bg-gunmetal-border border border-gunmetal-border text-slate-300 hover:text-white transition-colors disabled:opacity-45 disabled:pointer-events-none cursor-pointer';
+
+/** Ticks every 30 seconds after hydration, for the "Connected 2m ago" text. Null on the server. */
+function useNow(): number | null {
+  const hydrated = useHydrated();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return hydrated ? now : null;
+}
 
 /** The OpenFareScraper instances trusted on the relay port, by their client certificate. */
-export default function PairedInstancesCard({ pairing, timezone, timeFormat }: Props) {
+export default function PairedInstancesCard({ pairing, timezone, timeFormat, busy, onRepair, onRevoke }: Props) {
   const { instances, maxInstances } = pairing;
+  const now = useNow();
+  const time = (iso: string) => formatTimestamp(iso, timezone, timeFormat);
   return (
     <section className="bg-gunmetal-card border border-gunmetal-border rounded-lg shadow-sm p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center gap-2.5">
@@ -31,23 +52,48 @@ export default function PairedInstancesCard({ pairing, timezone, timeFormat }: P
           <p className="text-sm text-gunmetal-muted">No instances paired yet. Create a pairing code below.</p>
         </div>
       ) : (
-        <ul className="space-y-3">
+        <ul className="space-y-2">
           {instances.map((instance) => (
-            <li key={instance.fingerprint} className="p-3.5 rounded-lg bg-gunmetal-canvas border border-gunmetal-border min-w-0 space-y-3">
-              <p className="text-sm font-semibold text-slate-100 break-words">{instance.name}</p>
-              <div>
-                <p className={TILE_LABEL_CLASS}>Client Certificate SHA-256</p>
-                <p className="mt-1 text-xs text-slate-300 font-mono break-all">{instance.fingerprint}</p>
+            <li
+              key={instance.id}
+              title={`Paired ${time(instance.pairedAt)}\nCertificate expires ${time(instance.expiresAt)}\nSHA-256 ${instance.fingerprint}`}
+              className="px-3.5 py-2.5 rounded-lg bg-gunmetal-canvas border border-gunmetal-border flex items-center justify-between gap-3 min-w-0"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-slate-100 truncate">{instance.name}</p>
+                <p className="mt-0.5 text-xs text-gunmetal-muted truncate">
+                  <span>
+                    {now === null
+                      ? instance.lastConnectedAt
+                        ? `Connected ${time(instance.lastConnectedAt)}`
+                        : 'Never connected'
+                      : formatLastConnected(instance.lastConnectedAt, now)}
+                  </span>
+                  <span aria-hidden="true"> · </span>
+                  <span className="font-mono">{shortFingerprint(instance.fingerprint)}</span>
+                </p>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <p className={TILE_LABEL_CLASS}>Paired</p>
-                  <p className="mt-1 text-xs text-slate-300">{formatTimestamp(instance.pairedAt, timezone, timeFormat)}</p>
-                </div>
-                <div>
-                  <p className={TILE_LABEL_CLASS}>Certificate Expires</p>
-                  <p className="mt-1 text-xs text-slate-300">{formatTimestamp(instance.expiresAt, timezone, timeFormat)}</p>
-                </div>
+              <div className="flex gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onRepair(instance)}
+                  aria-label={`Re-pair ${instance.name}`}
+                  title="Re-pair with a new certificate"
+                  className={ICON_BUTTON_CLASS}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onRevoke(instance)}
+                  aria-label={`Revoke ${instance.name}`}
+                  title="Revoke"
+                  className={`${ICON_BUTTON_CLASS} hover:text-rose-200 hover:bg-rose-950/40 hover:border-rose-800/60`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
               </div>
             </li>
           ))}
@@ -55,8 +101,7 @@ export default function PairedInstancesCard({ pairing, timezone, timeFormat }: P
       )}
 
       <p className="text-xs text-gunmetal-muted leading-relaxed">
-        Only these certificates are trusted on the relay port. Any other connection is closed straight after the TLS handshake, unless a pairing code is
-        active.
+        Only these certificates can use the relay. Hover over an instance for its paired date, certificate expiry and full fingerprint.
       </p>
     </section>
   );

@@ -6,7 +6,12 @@ import { HEARTBEAT_INTERVAL_MS, RELAY_PROCESS_NAME } from '@/services/health';
 import { PUBLIC_IP_REFRESH_INTERVAL_MS, refreshPublicIp } from '@/services/status/publicIpRefresh';
 import { ensureRelayCertificate } from '@/services/tls/relayCertificate';
 import { APP_VERSION } from '@/version';
-import { currentSecureContextState, reloadSecureContextIfChanged, trustedCertificates, type SecureContextState } from './certificateReload';
+import {
+  currentSecureContextState,
+  reloadSecureContextIfChanged,
+  TRUST_RELOAD_INTERVAL_MS,
+  type SecureContextState,
+} from './certificateReload';
 import { createRelayAccess } from './relayAccess';
 import { createRelayServer } from './server';
 
@@ -39,6 +44,7 @@ function refreshIp(): void {
 
 let server: https.Server | undefined;
 let heartbeatTimer: NodeJS.Timeout | undefined;
+let trustTimer: NodeJS.Timeout | undefined;
 let publicIpTimer: NodeJS.Timeout | undefined;
 
 async function start(): Promise<void> {
@@ -55,14 +61,8 @@ async function start(): Promise<void> {
     }
   };
   const access = createRelayAccess(db, { onPaired: reload });
-  const relay = createRelayServer(certificate, access, trustedCertificates(db));
+  const relay = createRelayServer(certificate, access);
   server = relay;
-
-  // The heartbeat also picks up a certificate replaced, or paired instances changed, from the admin page
-  const tick = (): void => {
-    beat();
-    reload();
-  };
 
   relay.on('error', (error) => {
     console.error('[Relay] Server error:', error);
@@ -72,7 +72,9 @@ async function start(): Promise<void> {
   relay.listen(port, host, () => {
     console.log(`[Relay] OpenFareScraper-Proxy v${APP_VERSION} relay listening on ${host}:${port} (TLS)`);
     beat();
-    heartbeatTimer = setInterval(tick, HEARTBEAT_INTERVAL_MS);
+    heartbeatTimer = setInterval(beat, HEARTBEAT_INTERVAL_MS);
+    // Picks up a certificate replaced, or an instance revoked or re-paired, from the admin page
+    trustTimer = setInterval(reload, TRUST_RELOAD_INTERVAL_MS);
     refreshIp();
     publicIpTimer = setInterval(refreshIp, PUBLIC_IP_REFRESH_INTERVAL_MS);
   });
@@ -87,6 +89,9 @@ function shutdown(signal: string): void {
   console.log(`[Relay] ${signal} received. Shutting down...`);
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);
+  }
+  if (trustTimer) {
+    clearInterval(trustTimer);
   }
   if (publicIpTimer) {
     clearInterval(publicIpTimer);

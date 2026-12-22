@@ -1,3 +1,7 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openDatabase, resolveDatabasePath, type Db } from '@/db/index';
 import { getHeartbeat, recordHeartbeat } from '@/db/heartbeats';
@@ -41,5 +45,37 @@ describe('heartbeats', () => {
   it('can open the schema twice on the same connection without error', () => {
     db = openDatabase(':memory:');
     expect(() => openDatabase(':memory:').close()).not.toThrow();
+  });
+});
+
+describe('columns added after release', () => {
+  const columnsOf = (database: Db, table: string) => (database.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+
+  it('adds missing columns to a database made by v0.1.5, keeping its rows', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ofsp-db-'));
+    const file = path.join(dir, 'old.db');
+    try {
+      const old = new Database(file);
+      old.exec(`CREATE TABLE paired_instances (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, cert_pem TEXT NOT NULL,
+        fingerprint TEXT NOT NULL UNIQUE, paired_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)`);
+      old.exec(`CREATE TABLE pairing_code (
+        id INTEGER PRIMARY KEY CHECK (id = 1), secret_hash TEXT NOT NULL, instance_name TEXT NOT NULL, address TEXT NOT NULL,
+        relay_fingerprint TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+        failed_attempts INTEGER NOT NULL DEFAULT 0, used_at INTEGER)`);
+      old.exec(`INSERT INTO paired_instances (name, cert_pem, fingerprint, paired_at, expires_at) VALUES ('Prod', 'c', 'F', 1, 2)`);
+      old.close();
+
+      db = openDatabase(file);
+      expect(columnsOf(db, 'paired_instances')).toContain('last_connected_at');
+      expect(columnsOf(db, 'pairing_code')).toContain('replaces_instance_id');
+      expect(db.prepare('SELECT name, last_connected_at FROM paired_instances').all()).toEqual([{ name: 'Prod', last_connected_at: null }]);
+      // A second process opening the same file finds nothing to add
+      expect(() => openDatabase(file).close()).not.toThrow();
+    } finally {
+      db?.close();
+      db = undefined;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

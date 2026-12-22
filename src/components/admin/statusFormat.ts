@@ -68,3 +68,19 @@ export function formatCountdown(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
+
+/** Shortens a colon-separated fingerprint to its first and last 3 bytes, enough to compare by eye. */
+export function shortFingerprint(fingerprint: string): string {
+  const parts = fingerprint.split(':');
+  if (parts.length <= 6) return fingerprint;
+  return `${parts.slice(0, 3).join(':')}…${parts.slice(-3).join(':')}`;
+}
+
+/** "Never connected", "Connected just now" or "Connected 12m ago", from an ISO time. */
+export function formatLastConnected(iso: string | null, now: number): string {
+  if (!iso) return 'Never connected';
+  const seconds = Math.floor((now - Date.parse(iso)) / 1000);
+  if (Number.isNaN(seconds)) return 'Never connected';
+  if (seconds < 60) return 'Connected just now';
+  return `Connected ${formatUptime(seconds)} ago`;
+}

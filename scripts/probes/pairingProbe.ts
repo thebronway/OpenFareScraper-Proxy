@@ -4,6 +4,7 @@
  *
  *   pairingProbe.ts <code> [--address host:port]   pair, then run the checks
  *   pairingProbe.ts [--address host:port]          run the checks against the relay paired last
+ *   pairingProbe.ts --hold [--address host:port]   keep a paired connection open until the relay closes it, as after a revoke
  */
 import fs from 'node:fs';
 import net from 'node:net';
@@ -97,13 +98,49 @@ const statusLine = (response: string) => response.split('\r\n')[0] || '(closed w
 const bodyOf = (response: string) => response.split('\r\n\r\n').slice(1).join('\r\n\r\n').trim();
 const GET = (host: string) => `GET / HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`;
 
-function parseArgs(argv: string[]): { code?: string; address?: string } {
-  const result: { code?: string; address?: string } = {};
+function parseArgs(argv: string[]): { code?: string; address?: string; hold: boolean } {
+  const result: { code?: string; address?: string; hold: boolean } = { hold: false };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--address') result.address = argv[++i];
+    else if (argv[i] === '--hold') result.hold = true;
     else result.code = argv[i];
   }
   return result;
+}
+
+/**
+ * Opens a paired connection and sends nothing, so it stays open until the relay closes it. The relay's HTTP
+ * server answers an idle connection with 408 after a while: then the probe connects again and keeps waiting.
+ * Resolves with the time the relay closed a connection without answering, as it does when trust is withdrawn.
+ */
+async function holdUntilClosed(relay: Relay, client: Identity): Promise<Date> {
+  for (;;) {
+    const openedAt = new Date();
+    const { response } = await new Promise<Exchange>((resolve, reject) => {
+      const { host, port } = splitAddress(relay.address);
+      const socket = tls.connect(
+        { host, port, servername: net.isIP(host) ? undefined : host, minVersion: 'TLSv1.3', rejectUnauthorized: false, cert: client.certPem, key: client.keyPem },
+        () => {
+          if (socket.getPeerCertificate().fingerprint256 !== relay.fingerprint) {
+            socket.destroy();
+            reject(new Error('The relay fingerprint does not match the pinned one.'));
+          }
+        }
+      );
+      let data = '';
+      socket.setEncoding('utf8');
+      socket.on('data', (chunk) => (data += chunk));
+      socket.on('close', () => resolve({ response: data }));
+      socket.on('error', (error: NodeJS.ErrnoException) => (error.code === 'ECONNRESET' ? resolve({ response: data }) : reject(error)));
+    });
+    const closedAt = new Date();
+    const held = Math.round((closedAt.getTime() - openedAt.getTime()) / 1000);
+    if (response === '') {
+      console.log(`${closedAt.toISOString()}  The relay closed the connection without answering, after ${held}s.`);
+      return closedAt;
+    }
+    console.log(`${closedAt.toISOString()}  ${statusLine(response)} after ${held}s. Connecting again...`);
+  }
 }
 
 async function main(): Promise<void> {
@@ -120,6 +157,19 @@ async function main(): Promise<void> {
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}: ${detail}`);
     if (!ok) failures += 1;
   };
+
+  if (args.hold) {
+    const saved = readJson<Relay>(RELAY_FILE);
+    if (!saved) throw new Error('No relay paired yet. Pass a pairing code first.');
+    const relay = { ...saved, address: override ?? saved.address };
+    console.log(`Holding a paired connection to ${relay.address} open. Revoke or re-pair the probe on the admin page now. Ctrl+C stops.`);
+    await holdUntilClosed(relay, client);
+    const again = await exchange(relay, GET(relay.address), client);
+    check(again.response === '', 'Connect again with the same certificate', again.response === '' ? 'closed without an answer' : statusLine(again.response));
+    console.log(failures === 0 ? 'All checks passed.' : `${failures} check(s) failed.`);
+    process.exitCode = failures === 0 ? 0 : 1;
+    return;
+  }
 
   let relay: Relay | undefined;
   if (args.code) {

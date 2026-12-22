@@ -30,7 +30,7 @@ function access(): RelayAccess {
 
 beforeEach(async () => {
   pairingOpen = false;
-  server = createRelayServer(certificate, access(), [client.certPem]);
+  server = createRelayServer(certificate, access());
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   port = (server.address() as AddressInfo).port;
 });

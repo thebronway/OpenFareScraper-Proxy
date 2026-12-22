@@ -1,7 +1,7 @@
 # OpenFareScraper-Proxy Roadmap
 
 *Last updated: 2026-12-21*  
-*Current Version: v0.1.5*
+*Current Version: v0.1.6*
 
 ## Overview
 OpenFareScraper-Proxy is a small relay container that runs at another site, so OpenFareScraper's searches can use that site's internet connection. The browser stays in OpenFareScraper, and only its traffic passes through the relay. This document tracks the releases needed to build it. Each release is kept small, so it can be tested on its own before the next one starts.
@@ -9,14 +9,6 @@ OpenFareScraper-Proxy is a small relay container that runs at another site, so O
 OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later release adds the reverse direction, where the relay connects to OpenFareScraper.
 
 ## Release Roadmap
-
-### Release v0.1.6: Revoke & Re-Pair
-- **Access Must Be Removable**
-  - *Problem:* The host needs to cut off an OpenFareScraper instance, or replace its certificate.
-  - *Proposed Solution:*
-    1. Revoke a paired instance from the admin page: remove its certificate, reload the trusted list with `server.setSecureContext()`, and close its open connections immediately.
-    2. Re-pair by creating a new code. The instance's new certificate replaces its old one.
-    3. Show when each instance last connected.
 
 ### Release v0.1.7: Destination Rules
 - **The Relay Must Not Reach the Host's Network**

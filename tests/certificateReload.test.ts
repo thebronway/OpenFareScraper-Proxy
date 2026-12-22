@@ -6,7 +6,7 @@ import { openDatabase, type Db } from '@/db/index';
 import { insertRelayCertificateIfMissing } from '@/db/relayCertificate';
 import { insertPairedInstance } from '@/db/pairedInstances';
 import { currentSecureContextState, reloadSecureContextIfChanged } from '@/relay/certificateReload';
-import { createRelayServer, type RelayAccess } from '@/relay/server';
+import { createRelayServer, relaySecureContextOptions, type RelayAccess } from '@/relay/server';
 import { generateRelayCertificate, type GeneratedCertificate } from '@/services/tls/certificateGenerator';
 
 let first: GeneratedCertificate;
@@ -72,7 +72,7 @@ describe('reloadSecureContextIfChanged', () => {
     expect(fakeServer.setSecureContext).not.toHaveBeenCalled();
   });
 
-  it('reloads the trusted list when a paired instance is added', () => {
+  it('notes a change to the paired instances without reloading the TLS settings', () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     db = openDatabase(':memory:');
     storeOnly(db, first);
@@ -80,7 +80,11 @@ describe('reloadSecureContextIfChanged', () => {
     const before = currentSecureContextState(db, first.fingerprint);
     insertPairedInstance(db, { name: 'Dev', certPem: second.certPem, fingerprint: second.fingerprint, pairedAt: 1, expiresAt: 2 });
     expect(reloadSecureContextIfChanged(db, fakeServer, before)).toEqual({ fingerprint: first.fingerprint, trusted: second.fingerprint });
-    expect(fakeServer.setSecureContext).toHaveBeenCalledWith(expect.objectContaining({ ca: [second.certPem] }));
+    expect(fakeServer.setSecureContext).not.toHaveBeenCalled();
+  });
+
+  it('never puts client certificates in the TLS settings', () => {
+    expect(relaySecureContextOptions(first)).toEqual({ key: first.keyPem, cert: first.certPem, minVersion: 'TLSv1.3' });
   });
 
   it('serves a replaced certificate to new connections', async () => {

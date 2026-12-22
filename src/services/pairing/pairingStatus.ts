@@ -14,7 +14,7 @@ export interface PairingStatus {
   /** The public IP address and relay port, offered when no address is saved. */
   suggestedAddress: string | null;
   maxInstances: number;
-  instances: { name: string; fingerprint: string; pairedAt: string; expiresAt: string }[];
+  instances: { id: number; name: string; fingerprint: string; pairedAt: string; expiresAt: string; lastConnectedAt: string | null }[];
   /** The latest code, without its secret, which is shown only once when it is created. */
   code: {
     instanceName: string;
@@ -23,6 +23,8 @@ export interface PairingStatus {
     expiresAt: string;
     state: PairingCodeState;
     failedAttempts: number;
+    /** True for a re-pair code, which gives the named instance a new certificate. */
+    repair: boolean;
   } | null;
 }
 
@@ -43,10 +45,12 @@ export function getPairingStatus(db: Db, now: number, relayPort = configuredRela
     suggestedAddress: publicIp ? `${publicIp}:${relayPort}` : null,
     maxInstances: MAX_PAIRED_INSTANCES,
     instances: listPairedInstances(db).map((instance) => ({
+      id: instance.id,
       name: instance.name,
       fingerprint: instance.fingerprint,
       pairedAt: new Date(instance.pairedAt).toISOString(),
       expiresAt: new Date(instance.expiresAt).toISOString(),
+      lastConnectedAt: instance.lastConnectedAt === null ? null : new Date(instance.lastConnectedAt).toISOString(),
     })),
     code: code
       ? {
@@ -56,6 +60,7 @@ export function getPairingStatus(db: Db, now: number, relayPort = configuredRela
           expiresAt: new Date(code.expiresAt).toISOString(),
           state: pairingCodeState(code, now, getRelayCertificate(db)?.fingerprint),
           failedAttempts: code.failedAttempts,
+          repair: code.replacesInstanceId !== null,
         }
       : null,
   };

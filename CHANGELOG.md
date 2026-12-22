@@ -1,9 +1,23 @@
 # OpenFareScraper-Proxy Changelog
 
 *Last updated: 2026-12-21*  
-*Current Version: v0.1.5*
+*Current Version: v0.1.6*
 
 ## Changelog
+
+### Release v0.1.6
+- Added **Revoke** for each paired instance, behind a confirmation dialog. It removes the instance's certificate, along with any re-pair code for it. New connections with that certificate are refused straight away, and open ones are closed within 2 seconds. Other instances keep working.
+- Added **Re-pair**, which creates a code for an existing instance. The certificate that pairs with it replaces the instance's certificate, keeping its name. The old certificate works until then, and its open connections are closed after. A re-pair code works when the relay already has 10 instances. A certificate already paired to another instance is refused.
+- The relay records when each instance last connected, writing at most once a minute per instance.
+- The relay checks for a replaced certificate and changes to paired instances every 2 seconds, instead of on the 10-second heartbeat. Replacing the certificate now also closes every open paired connection.
+- Client certificates are now trusted by SHA-256 fingerprint only, and refused once expired. In v0.1.5 the relay also listed them in its TLS trusted list. OpenSSL finds trusted certificates by subject name, so a second certificate with the same name as a paired one was refused. The handshake still proves the client holds the certificate's private key.
+- **Paired Instances** shows each instance on one row: its name, when it last connected, a shortened fingerprint, and **Re-pair** and **Revoke** buttons. Hovering over a row shows the paired date, certificate expiry and full fingerprint.
+- **Pair an Instance** is now the instance name and **Create Pairing Code**. The address OpenFareScraper connects to is shown below, with **Change** to edit it. The hint mentions DDNS names, which were already accepted.
+- **Copy** now works over plain HTTP, using the browser's `execCommand('copy')`, which is deprecated but still supported. The text is selected only if that fails.
+- `POST /api/pairing` adds the `createRepairCode` (`instanceId`, `address`) and `revokeInstance` (`instanceId`) actions. In `GET /api/status`, paired instances now include `id` and `lastConnectedAt`, and the code includes `repair`.
+- Added the `paired_instances.last_connected_at` and `pairing_code.replaces_instance_id` columns. They are added on start to a database made by an earlier version.
+- `scripts/probe-pairing.sh --hold` keeps a paired connection open and reports when the relay closes it.
+- Added unit tests for adding the columns, revoking, re-pairing, closing open connections, two certificates with the same name, expired certificates, recording the last connection, the new actions and status fields, the shortened fingerprint, the last-connected text and copying.
 
 ### Release v0.1.5
 - Added pairing codes. **Create Pairing Code** on the admin page takes an instance name and the address OpenFareScraper uses to reach the relay, and returns one `ofsp1:` string holding that address, the relay's certificate fingerprint and a one-time secret. The code is shown once and only the secret's SHA-256 hash is kept. It expires after 15 minutes, works once, stops working after 5 wrong secrets, and is replaced by the next code. **Cancel Code** ends it early.
