@@ -1,9 +1,10 @@
 import type { Db } from '@/db/index';
 import { getHeartbeat } from '@/db/heartbeats';
 import { getPublicIpStatus } from '@/db/publicIpStatus';
+import { getRelayConnections } from '@/db/relayConnections';
 import { getRelayCertificate } from '@/db/relayCertificate';
 import { HEARTBEAT_STALE_MS, RELAY_PROCESS_NAME, type RelayState } from '@/services/health';
-import { getPairingStatus, type PairingStatus } from '@/services/pairing/pairingStatus';
+import { configuredRelayPort, getPairingStatus, type PairingStatus } from '@/services/pairing/pairingStatus';
 import { getLookupSettings, type PublicIpLookupSettings } from './publicIpSettings';
 
 export interface StatusReport {
@@ -14,6 +15,8 @@ export interface StatusReport {
     /** Whole seconds since the relay started, while it is running. */
     uptimeSeconds: number | null;
     lastSeenAt: string | null;
+    /** Tunnels open now across every instance, or null when the relay is not running. */
+    openConnections: number | null;
   };
   publicIp: {
     ip: string | null;
@@ -45,6 +48,8 @@ export function getStatusReport(db: Db, version: string, now: number, settings: 
       : 'running';
   const ip = getPublicIpStatus(db);
   const certificate = getRelayCertificate(db);
+  // Counts left by a relay that has stopped are not current, so they are shown only while it is running
+  const openTunnels = status === 'running' ? getRelayConnections(db) : null;
   return {
     version,
     relay: {
@@ -55,6 +60,7 @@ export function getStatusReport(db: Db, version: string, now: number, settings: 
           ? Math.max(0, Math.floor((now - heartbeat.startedAt) / 1000))
           : null,
       lastSeenAt: iso(heartbeat?.lastSeenAt ?? null),
+      openConnections: openTunnels ? [...openTunnels.values()].reduce((sum, open) => sum + open, 0) : null,
     },
     publicIp: ip
       ? {
@@ -73,6 +79,6 @@ export function getStatusReport(db: Db, version: string, now: number, settings: 
           expiresAt: new Date(certificate.expiresAt).toISOString(),
         }
       : null,
-    pairing: getPairingStatus(db, now),
+    pairing: getPairingStatus(db, now, configuredRelayPort(), openTunnels),
   };
 }

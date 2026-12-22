@@ -3,25 +3,20 @@ import https from 'node:https';
 import type { Duplex } from 'node:stream';
 import type { SecureContextOptions, TLSSocket } from 'node:tls';
 import { z } from 'zod';
+import {
+  CONNECT_REQUEST_TIMEOUT_MS,
+  ONLY_CONNECT_MESSAGE,
+  openTunnel,
+  rejectRawSocket,
+  TunnelCounts,
+  type OpenDestination,
+} from './tunnel';
 
-export const NOT_IMPLEMENTED_MESSAGE =
-  'OpenFareScraper-Proxy does not relay traffic in this version.';
 export const PAIRING_PATH = '/pair';
 /** A pairing connection must finish its request within this time. */
 export const PAIRING_SOCKET_TIMEOUT_MS = 10_000;
 const MAX_PAIRING_BODY_BYTES = 4 * 1024;
-
-function rejectRawSocket(socket: Duplex, statusLine: string, message: string): void {
-  const body = `${message}\n`;
-  socket.end(
-    `HTTP/1.1 ${statusLine}\r\n` +
-      'Connection: close\r\n' +
-      'Content-Type: text/plain; charset=utf-8\r\n' +
-      `Content-Length: ${Buffer.byteLength(body)}\r\n` +
-      '\r\n' +
-      body
-  );
-}
+const PAIRING_ONLY_MESSAGE = `This connection can only pair, with POST ${PAIRING_PATH}.`;
 
 export interface RelayCredentials {
   keyPem: string;
@@ -52,6 +47,17 @@ export interface RelayAccess {
   pair(request: PairingRequest): PairingResponse;
   /** Called when a paired certificate opens a connection, to record when the instance last connected. */
   recordConnection?(fingerprint: string): void;
+  /** The paired instance's name, for log lines. Called only when a CONNECT is refused. */
+  instanceName?(fingerprint: string): string | undefined;
+}
+
+/** Settings swapped out in tests. */
+export interface RelayServerOptions {
+  /** Applies the destination rules and opens the connection. Defaults to connectDestination(). */
+  openDestination?: OpenDestination;
+  maxTunnelsPerInstance?: number;
+  connectRequestTimeoutMs?: number;
+  tunnelIdleTimeoutMs?: number;
 }
 
 /**
@@ -68,6 +74,13 @@ type ConnectionKind = 'paired' | 'pairing';
 
 /** Each relay server's open paired connections, by client certificate fingerprint. */
 const pairedConnections = new WeakMap<https.Server, Map<string, Set<TLSSocket>>>();
+/** Each relay server's open tunnels, by client certificate fingerprint. */
+const tunnelCounts = new WeakMap<https.Server, TunnelCounts>();
+
+/** Open tunnels per client certificate fingerprint, without fingerprints that have none. */
+export function openTunnelCounts(server: https.Server): Map<string, number> {
+  return tunnelCounts.get(server)?.snapshot() ?? new Map();
+}
 
 function trackPairedConnection(server: https.Server, fingerprint: string, socket: TLSSocket): void {
   const byFingerprint = pairedConnections.get(server);
@@ -123,7 +136,7 @@ function peerCertificate(socket: TLSSocket): { raw: Buffer; fingerprint: string 
 
 function handlePairingRequest(req: http.IncomingMessage, res: http.ServerResponse, socket: TLSSocket, access: RelayAccess): void {
   if (req.method !== 'POST' || req.url !== PAIRING_PATH) {
-    sendJson(res, { status: 404, body: { error: `This connection can only pair, with POST ${PAIRING_PATH}.` } });
+    sendJson(res, { status: 404, body: { error: PAIRING_ONLY_MESSAGE } });
     return;
   }
   const remoteAddress = socket.remoteAddress ?? 'unknown';
@@ -166,12 +179,24 @@ function handlePairingRequest(req: http.IncomingMessage, res: http.ServerRespons
 
 /**
  * Creates the relay listener, on TLS only. Every client is asked for a certificate. A connection with a
- * paired, unexpired certificate gets 501 for now, as the relay forwards nothing yet. Without one, the connection is
- * closed straight after the handshake, unless a pairing code is active: then it may send one POST /pair.
- * Paired connections are tracked, so closeConnectionsNotPaired() can close them when trust is withdrawn.
+ * paired, unexpired certificate may send one CONNECT request, which becomes a tunnel to a destination the rules
+ * allow; any other request gets 405. Without one, the connection is closed straight after the handshake, unless a
+ * pairing code is active: then it may send one POST /pair. Paired connections are tracked, so
+ * closeConnectionsNotPaired() can close them, and their tunnels, when trust is withdrawn.
  */
-export function createRelayServer(credentials: RelayCredentials, access: RelayAccess): https.Server {
+export function createRelayServer(credentials: RelayCredentials, access: RelayAccess, options: RelayServerOptions = {}): https.Server {
   const kinds = new WeakMap<TLSSocket, ConnectionKind>();
+  const fingerprints = new WeakMap<TLSSocket, string>();
+  const counts = new TunnelCounts(options.maxTunnelsPerInstance);
+  const describe = (fingerprint: string) => () => {
+    try {
+      const name = access.instanceName?.(fingerprint);
+      if (name) return JSON.stringify(name);
+    } catch {
+      // Fall back to the fingerprint
+    }
+    return `SHA-256 ${fingerprint.slice(0, 11)}`;
+  };
 
   const server = https.createServer(
     // A client certificate is asked for but not checked against a CA, so the fingerprint check below decides
@@ -182,15 +207,23 @@ export function createRelayServer(credentials: RelayCredentials, access: RelayAc
         handlePairingRequest(req, res, socket, access);
         return;
       }
-      res.writeHead(501, {
+      res.writeHead(405, {
+        Allow: 'CONNECT',
         Connection: 'close',
         'Content-Type': 'text/plain; charset=utf-8',
       });
-      res.end(`${NOT_IMPLEMENTED_MESSAGE}\n`);
+      res.end(`${ONLY_CONNECT_MESSAGE}\n`);
     }
   );
 
   pairedConnections.set(server, new Map());
+  tunnelCounts.set(server, counts);
+
+  // A listener here stops the HTTP server destroying a timed-out connection itself, so a paired one gets an answer
+  server.on('timeout', (socket: TLSSocket) => {
+    if (kinds.get(socket) === 'paired') rejectRawSocket(socket, '408 Request Timeout', 'Send a CONNECT request.');
+    else socket.destroy();
+  });
 
   server.on('secureConnection', (socket: TLSSocket) => {
     let kind: ConnectionKind | undefined;
@@ -211,6 +244,8 @@ export function createRelayServer(credentials: RelayCredentials, access: RelayAc
       socket.setTimeout(PAIRING_SOCKET_TIMEOUT_MS, () => socket.destroy());
       return;
     }
+    fingerprints.set(socket, peer!.fingerprint);
+    socket.setTimeout(options.connectRequestTimeoutMs ?? CONNECT_REQUEST_TIMEOUT_MS);
     trackPairedConnection(server, peer!.fingerprint, socket);
     try {
       access.recordConnection?.(peer!.fingerprint);
@@ -219,16 +254,25 @@ export function createRelayServer(credentials: RelayCredentials, access: RelayAc
     }
   });
 
-  server.on('connect', (req: http.IncomingMessage, socket: Duplex) => {
-    if (kinds.get(req.socket as TLSSocket) === 'pairing') {
+  server.on('connect', (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
+    const tlsSocket = req.socket as TLSSocket;
+    const fingerprint = fingerprints.get(tlsSocket);
+    if (kinds.get(tlsSocket) !== 'paired' || !fingerprint) {
       rejectRawSocket(socket, '403 Forbidden', 'Pair this instance before relaying.');
       return;
     }
-    rejectRawSocket(socket, '501 Not Implemented', NOT_IMPLEMENTED_MESSAGE);
+    openTunnel(req, tlsSocket, head, {
+      fingerprint,
+      counts,
+      open: options.openDestination,
+      idleTimeoutMs: options.tunnelIdleTimeoutMs,
+      describe: describe(fingerprint),
+    });
   });
 
-  server.on('upgrade', (_req, socket) => {
-    rejectRawSocket(socket, '501 Not Implemented', NOT_IMPLEMENTED_MESSAGE);
+  server.on('upgrade', (req: http.IncomingMessage, socket: Duplex) => {
+    if (kinds.get(req.socket as TLSSocket) === 'paired') rejectRawSocket(socket, '405 Method Not Allowed', ONLY_CONNECT_MESSAGE);
+    else rejectRawSocket(socket, '404 Not Found', PAIRING_ONLY_MESSAGE);
   });
 
   server.on('clientError', (_err, socket) => {

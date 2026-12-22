@@ -6,52 +6,11 @@
  *   pairingProbe.ts [--address host:port]          run the checks against the relay paired last
  *   pairingProbe.ts --hold [--address host:port]   keep a paired connection open until the relay closes it, as after a revoke
  */
-import fs from 'node:fs';
 import net from 'node:net';
-import path from 'node:path';
 import tls from 'node:tls';
 import { decodePairingCode } from '@/services/pairing/pairingCodeFormat';
 import { parseRelayAddress } from '@/services/pairing/relayAddress';
-import { generateSelfSignedCertificate } from '@/services/tls/certificateGenerator';
-
-const STATE_DIR = path.resolve(process.cwd(), '.probe');
-const IDENTITY_FILE = path.join(STATE_DIR, 'identity.json');
-const RELAY_FILE = path.join(STATE_DIR, 'relay.json');
-
-interface Identity {
-  keyPem: string;
-  certPem: string;
-  fingerprint: string;
-}
-interface Relay {
-  address: string;
-  fingerprint: string;
-}
-
-function readJson<T>(file: string): T | undefined {
-  return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as T) : undefined;
-}
-
-function writeJson(file: string, value: unknown): void {
-  fs.mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
-}
-
-/** The probe's own key pair, made once and kept, as OpenFareScraper keeps its own. */
-async function identity(): Promise<Identity> {
-  const existing = readJson<Identity>(IDENTITY_FILE);
-  if (existing) return existing;
-  const created = await generateSelfSignedCertificate('CN=OpenFareScraper-Proxy Probe', Date.now());
-  const value = { keyPem: created.keyPem, certPem: created.certPem, fingerprint: created.fingerprint };
-  writeJson(IDENTITY_FILE, value);
-  console.log(`Created the probe's client certificate (SHA-256 ${value.fingerprint})`);
-  return value;
-}
-
-function splitAddress(address: string): { host: string; port: number } {
-  const index = address.lastIndexOf(':');
-  return { host: address.slice(0, index).replace(/^\[|\]$/g, ''), port: Number(address.slice(index + 1)) };
-}
+import { identity, readJson, RELAY_FILE, splitAddress, writeJson, type Identity, type Relay } from './probeState';
 
 interface Exchange {
   /** The raw response, empty if the relay closed the connection without answering. */
@@ -110,7 +69,7 @@ function parseArgs(argv: string[]): { code?: string; address?: string; hold: boo
 
 /**
  * Opens a paired connection and sends nothing, so it stays open until the relay closes it. The relay's HTTP
- * server answers an idle connection with 408 after a while: then the probe connects again and keeps waiting.
+ * server answers a paired connection that sends no request with 408 after 10 seconds: then the probe connects again and keeps waiting.
  * Resolves with the time the relay closed a connection without answering, as it does when trust is withdrawn.
  */
 async function holdUntilClosed(relay: Relay, client: Identity): Promise<Date> {
@@ -194,7 +153,8 @@ async function main(): Promise<void> {
   }
 
   const withCert = await exchange(relay, GET(relay.address), client);
-  check(withCert.response.startsWith('HTTP/1.1 501'), 'Connect with the paired certificate', statusLine(withCert.response));
+  // A paired connection may only send CONNECT, so a plain request gets 405. probe-relay.sh tests relaying.
+  check(withCert.response.startsWith('HTTP/1.1 405'), 'Connect with the paired certificate', statusLine(withCert.response));
 
   const withoutCert = await exchange(relay, GET(relay.address), null);
   check(

@@ -14,7 +14,16 @@ export interface PairingStatus {
   /** The public IP address and relay port, offered when no address is saved. */
   suggestedAddress: string | null;
   maxInstances: number;
-  instances: { id: number; name: string; fingerprint: string; pairedAt: string; expiresAt: string; lastConnectedAt: string | null }[];
+  instances: {
+    id: number;
+    name: string;
+    fingerprint: string;
+    pairedAt: string;
+    expiresAt: string;
+    lastConnectedAt: string | null;
+    /** Tunnels open now, or null when the relay is not running. */
+    openConnections: number | null;
+  }[];
   /** The latest code, without its secret, which is shown only once when it is created. */
   code: {
     instanceName: string;
@@ -37,7 +46,13 @@ export function configuredRelayPort(value = process.env.RELAY_PORT): number {
   }
 }
 
-export function getPairingStatus(db: Db, now: number, relayPort = configuredRelayPort()): PairingStatus {
+/** openTunnels is the relay's open tunnels by fingerprint, or null when the relay is not running. */
+export function getPairingStatus(
+  db: Db,
+  now: number,
+  relayPort = configuredRelayPort(),
+  openTunnels: ReadonlyMap<string, number> | null = null
+): PairingStatus {
   const code = getPairingCode(db);
   const publicIp = getPublicIpStatus(db)?.ip ?? null;
   return {
@@ -51,6 +66,7 @@ export function getPairingStatus(db: Db, now: number, relayPort = configuredRela
       pairedAt: new Date(instance.pairedAt).toISOString(),
       expiresAt: new Date(instance.expiresAt).toISOString(),
       lastConnectedAt: instance.lastConnectedAt === null ? null : new Date(instance.lastConnectedAt).toISOString(),
+      openConnections: openTunnels ? (openTunnels.get(instance.fingerprint) ?? 0) : null,
     })),
     code: code
       ? {

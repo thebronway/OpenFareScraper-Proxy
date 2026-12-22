@@ -80,6 +80,12 @@ export default function PairedInstancesCard({ pairing, timezone, timeFormat, bus
                         : 'Never connected'
                       : formatLastConnected(instance.lastConnectedAt, now)}
                   </span>
+                  {instance.openConnections !== null && (
+                    <>
+                      <span aria-hidden="true"> · </span>
+                      <span className={instance.openConnections > 0 ? 'text-emerald-300' : undefined}>{instance.openConnections} open</span>
+                    </>
+                  )}
                   <span aria-hidden="true"> · </span>
                   <span className="font-mono">{shortFingerprint(instance.fingerprint)}</span>
                 </p>

@@ -18,7 +18,7 @@ describe('getStatusReport', () => {
   it('reports a missing relay and no lookup yet', () => {
     const report = getStatusReport(db, '0.1.2', NOW);
     expect(report.version).toBe('0.1.2');
-    expect(report.relay).toEqual({ status: 'missing', startedAt: null, uptimeSeconds: null, lastSeenAt: null });
+    expect(report.relay).toEqual({ status: 'missing', startedAt: null, uptimeSeconds: null, lastSeenAt: null, openConnections: null });
     expect(report.publicIp).toBeNull();
     expect(report.lookup.enabled).toBe(true);
   });

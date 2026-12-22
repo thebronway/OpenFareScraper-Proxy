@@ -90,6 +90,12 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     address TEXT NOT NULL,
     updated_at INTEGER NOT NULL
   )`,
+  // The relay's open tunnels per client certificate, written by the relay when they change. Cleared when it starts.
+  `CREATE TABLE IF NOT EXISTS relay_connections (
+    fingerprint TEXT PRIMARY KEY,
+    open_tunnels INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
 ];
 
 /**

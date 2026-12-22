@@ -44,5 +44,6 @@ export function createRelayAccess(
       return pairingResponse(result);
     },
     recordConnection: (fingerprint) => recorder.record(fingerprint, now()),
+    instanceName: (fingerprint) => getPairedInstanceByFingerprint(db, fingerprint)?.name,
   };
 }

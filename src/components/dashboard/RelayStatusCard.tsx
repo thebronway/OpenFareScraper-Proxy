@@ -30,13 +30,15 @@ function StatTile({ label, value, detail }: { label: string; value: ReactNode; d
   );
 }
 
-/** Relay state and uptime, paired instances, and the public IP address the relay's traffic leaves from. */
+/** Relay state and uptime, paired instances, open connections, and the public IP address the relay's traffic leaves from. */
 export default function RelayStatusCard({ report, timezone, timeFormat, refreshing, onRefresh }: Props) {
   const state = RELAY_STATE[report.relay.status];
   const { lookup, publicIp } = report;
   const host = lookupHost(publicIp?.serviceUrl ?? null);
   const { pairing } = report;
   const pairingCode = pairing.code?.state === 'active' ? pairing.code : null;
+  const openConnections = report.relay.openConnections;
+  const instancesWithOpen = pairing.instances.filter((instance) => (instance.openConnections ?? 0) > 0).length;
 
   let ipValue: ReactNode;
   let ipDetail: ReactNode;
@@ -73,7 +75,7 @@ export default function RelayStatusCard({ report, timezone, timeFormat, refreshi
         </button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <StatTile
           label="Paired Instances"
           value={`${pairing.instances.length} of ${pairing.maxInstances}`}
@@ -96,6 +98,17 @@ export default function RelayStatusCard({ report, timezone, timeFormat, refreshi
                 : 'The relay has not reported yet.'
           }
         />
+        <StatTile
+          label="Open Connections"
+          value={openConnections === null ? <span className="text-gunmetal-muted">—</span> : openConnections}
+          detail={
+            openConnections === null
+              ? 'Shown while the relay is running.'
+              : openConnections === 0
+                ? 'No tunnels open now.'
+                : `From ${instancesWithOpen} ${instancesWithOpen === 1 ? 'instance' : 'instances'}.`
+          }
+        />
         <StatTile label="Public IP Address" value={ipValue} detail={ipDetail} />
       </div>
 
@@ -110,7 +123,7 @@ export default function RelayStatusCard({ report, timezone, timeFormat, refreshi
       )}
 
       <p className="text-xs text-gunmetal-muted leading-relaxed">
-        Paired instances can connect, but the relay does not forward their traffic yet. Relaying arrives in a later release.
+        The relay carries HTTPS for paired instances only, to public addresses on port 443. Each open connection is a tunnel to one site.
       </p>
     </section>
   );

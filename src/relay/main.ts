@@ -12,8 +12,9 @@ import {
   TRUST_RELOAD_INTERVAL_MS,
   type SecureContextState,
 } from './certificateReload';
+import { createConnectionCountsPublisher } from './connectionCounts';
 import { createRelayAccess } from './relayAccess';
-import { createRelayServer } from './server';
+import { closeConnectionsNotPaired, createRelayServer, openTunnelCounts } from './server';
 
 const port = parsePort(process.env.RELAY_PORT, DEFAULT_RELAY_PORT, 'RELAY_PORT');
 const host = process.env.RELAY_HOST?.trim() || '0.0.0.0';
@@ -63,6 +64,14 @@ async function start(): Promise<void> {
   const access = createRelayAccess(db, { onPaired: reload });
   const relay = createRelayServer(certificate, access);
   server = relay;
+  const publishCounts = createConnectionCountsPublisher(db, () => openTunnelCounts(relay));
+  const publish = (): void => {
+    try {
+      publishCounts();
+    } catch (error) {
+      console.error('[Relay] Failed to record open connections:', error);
+    }
+  };
 
   relay.on('error', (error) => {
     console.error('[Relay] Server error:', error);
@@ -72,9 +81,13 @@ async function start(): Promise<void> {
   relay.listen(port, host, () => {
     console.log(`[Relay] OpenFareScraper-Proxy v${APP_VERSION} relay listening on ${host}:${port} (TLS)`);
     beat();
+    publish();
     heartbeatTimer = setInterval(beat, HEARTBEAT_INTERVAL_MS);
-    // Picks up a certificate replaced, or an instance revoked or re-paired, from the admin page
-    trustTimer = setInterval(reload, TRUST_RELOAD_INTERVAL_MS);
+    // Picks up a certificate replaced, or an instance revoked or re-paired, from the admin page, and records open connections
+    trustTimer = setInterval(() => {
+      reload();
+      publish();
+    }, TRUST_RELOAD_INTERVAL_MS);
     refreshIp();
     publicIpTimer = setInterval(refreshIp, PUBLIC_IP_REFRESH_INTERVAL_MS);
   });
@@ -104,6 +117,8 @@ function shutdown(signal: string): void {
     db.close();
     process.exit(0);
   });
+  // Tunnels are no longer HTTP connections, so closeAllConnections() does not reach them
+  closeConnectionsNotPaired(server, () => false);
   server.closeAllConnections();
   setTimeout(() => process.exit(0), 5_000).unref();
 }

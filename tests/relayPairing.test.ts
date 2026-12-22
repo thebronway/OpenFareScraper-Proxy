@@ -9,7 +9,8 @@ import { insertRelayCertificateIfMissing } from '@/db/relayCertificate';
 import { currentSecureContextState, reloadSecureContextIfChanged } from '@/relay/certificateReload';
 import { PairingRateLimiter } from '@/relay/pairingRateLimiter';
 import { createRelayAccess } from '@/relay/relayAccess';
-import { createRelayServer, NOT_IMPLEMENTED_MESSAGE } from '@/relay/server';
+import { createRelayServer } from '@/relay/server';
+import { ONLY_CONNECT_MESSAGE } from '@/relay/tunnel';
 import { decodePairingCode } from '@/services/pairing/pairingCodeFormat';
 import { handlePairingAction } from '@/services/pairing/pairingActions';
 import { replaceRelayCertificateNow } from '@/services/tls/relayCertificate';
@@ -101,8 +102,8 @@ describe('pairing over the relay port', () => {
     expect(listPairedInstances(db)).toEqual([expect.objectContaining({ fingerprint: client.fingerprint })]);
 
     const paired = await exchange(GET, client);
-    expect(status(paired)).toBe('501');
-    expect(paired).toContain(NOT_IMPLEMENTED_MESSAGE);
+    expect(status(paired)).toBe('405');
+    expect(paired).toContain(ONLY_CONNECT_MESSAGE);
     // The code is used up, so pairing is closed again
     expect(await exchange(GET, null)).toBe('');
     expect(await exchange(GET, await makeClientCertificate())).toBe('');
@@ -194,7 +195,7 @@ describe('revoking and re-pairing over the relay port', () => {
     deletePairedInstance(db, listPairedInstances(db).find((i) => i.name === 'OpenFareScraper Dev')!.id);
     reload();
     expect(await dropped.closed).toBe('');
-    expect(status(await exchange(GET, other))).toBe('501');
+    expect(status(await exchange(GET, other))).toBe('405');
     let keptOpen = true;
     void kept.closed.then(() => (keptOpen = false));
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -209,14 +210,14 @@ describe('revoking and re-pairing over the relay port', () => {
     const [instance] = listPairedInstances(db);
     const result = handlePairingAction(db, { action: 'createRepairCode', instanceId: instance.id, address: `127.0.0.1:${port}` }, { version: 'test', now: Date.now() });
     // The old certificate keeps working until the new one pairs
-    expect(status(await exchange(GET, client))).toBe('501');
+    expect(status(await exchange(GET, client))).toBe('405');
 
     const code = decodePairingCode(result.body.code as string)!;
     expect(status(await exchange(pairRequest(code.secret), replacement))).toBe('201');
     expect(listPairedInstances(db)).toEqual([expect.objectContaining({ id: instance.id, name: 'OpenFareScraper Dev', fingerprint: replacement.fingerprint })]);
     expect(await held.closed).toBe('');
     expect(await exchange(GET, client)).toBe('');
-    expect(status(await exchange(GET, replacement))).toBe('501');
+    expect(status(await exchange(GET, replacement))).toBe('405');
   });
 
   it('closes every open paired connection when the relay certificate is replaced', async () => {
@@ -234,8 +235,8 @@ describe('revoking and re-pairing over the relay port', () => {
     await pairClient(client);
     const { code } = createPairingCode(db, { instanceName: 'Second', address: `127.0.0.1:${port}`, relayFingerprint: relayCert.fingerprint, now: Date.now() });
     expect(status(await exchange(pairRequest(decodePairingCode(code)!.secret), sameName))).toBe('201');
-    expect(status(await exchange(GET, client))).toBe('501');
-    expect(status(await exchange(GET, sameName))).toBe('501');
+    expect(status(await exchange(GET, client))).toBe('405');
+    expect(status(await exchange(GET, sameName))).toBe('405');
   });
 
   it('refuses a paired certificate once it has expired', async () => {

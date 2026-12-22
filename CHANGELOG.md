@@ -1,9 +1,22 @@
 # OpenFareScraper-Proxy Changelog
 
 *Last updated: 2026-12-21*  
-*Current Version: v0.1.8*
+*Current Version: v0.1.9*
 
 ## Changelog
+
+### Release v0.1.9
+- The relay forwards traffic. A paired connection may send one `CONNECT host:443` request, which the destination rules from v0.1.7 check: the hostname is looked up at the relay, IPv4 only, and the relay connects to the checked address. It answers `200 Connection Established` and copies bytes both ways, including any sent straight after the request. When either side closes or errors, both are closed.
+- A refused `CONNECT` gets a plain-text reason: `400` for a malformed target, `403` for a port other than 443, an IPv6 literal or a blocked address, `502` when the lookup or connection fails, and `504` when the connection times out after 10 seconds. Each refusal is logged with the instance name, target and reason. Successful tunnels are not logged.
+- Any other request from a paired connection, including plain `http://` requests, gets `405` with `Allow: CONNECT`. A WebSocket upgrade gets `405` on a paired connection and `404` on a pairing connection, instead of `501`.
+- Each paired instance can have up to 64 tunnels open, and gets `429` beyond that. Chromium opens at most 32 connections per proxy. The roadmap did not plan this cap. v0.1.11 adds limits the host can set.
+- A paired connection that sends no request within 10 seconds gets `408`. A tunnel with no traffic in either direction for 5 minutes is closed.
+- Revoking or re-pairing an instance, or replacing the relay certificate, also closes the destination side of its tunnels. Stopping the relay closes open tunnels, which the HTTP server's `closeAllConnections()` does not reach.
+- The Relay Status card has an **Open Connections** tile with the total and how many instances have tunnels open, and each paired instance shows how many it has open. Both show only while the relay is running. The tiles are in 1, 2 or 4 columns depending on width.
+- In `GET /api/status`, `relay.openConnections` and each paired instance's `openConnections` are the open tunnels, or `null` when the relay is not running.
+- Added the `relay_connections` table. The relay clears it on start and writes the counts when they change, checking every 2 seconds.
+- Added `scripts/probe-relay.sh`, which uses the pairing probe's saved certificate. It loads `api.ipify.org` and reports the public IP address seen, loads `https://www.google.com/` and reports the status and size, and checks that a loopback address, a private address, port 80 and a plain HTTP request are refused. `--hold [n]` keeps n tunnels open until the relay closes them. `probe-pairing.sh` now expects `405` from a paired connection. Its shared state code moved to `scripts/probes/probeState.ts`.
+- Added unit tests for tunnelling, each refusal status, the logged refusal, closing on either side, both timeouts, the cap, the counts, closing tunnels when trust is withdrawn and while connecting, the counts table and its writer, and the status fields. The proxy-chain test now opens a tunnel through the relay instead of expecting `501`.
 
 ### Release v0.1.8
 - Split the admin page into a dashboard at `/dashboard` and a settings page at `/settings/[tab]`, as in FlightSentry and OpenFareScraper. Sign-in and first-start password setup moved to `/login`. `/` goes to `/dashboard` when signed in and to `/login` when not.

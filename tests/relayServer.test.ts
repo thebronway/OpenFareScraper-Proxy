@@ -3,7 +3,8 @@ import net from 'node:net';
 import type { AddressInfo } from 'node:net';
 import tls from 'node:tls';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createRelayServer, NOT_IMPLEMENTED_MESSAGE, type RelayAccess } from '@/relay/server';
+import { createRelayServer, type RelayAccess } from '@/relay/server';
+import { ONLY_CONNECT_MESSAGE } from '@/relay/tunnel';
 import { generateRelayCertificate, type GeneratedCertificate } from '@/services/tls/certificateGenerator';
 import { makeClientCertificate } from './helpers/clientCertificates';
 
@@ -68,24 +69,19 @@ const PAIR_REQUEST = (body: string) =>
   `POST /pair HTTP/1.1\r\nHost: relay\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`;
 
 describe('relay server', () => {
-  it('answers plain HTTP requests with 501', async () => {
+  it('answers plain HTTP requests from a paired instance with 405', async () => {
     const response = await tlsExchange('GET http://example.com/ HTTP/1.1\r\nHost: example.com\r\n\r\n');
-    expect(response.startsWith('HTTP/1.1 501')).toBe(true);
-    expect(response).toContain(NOT_IMPLEMENTED_MESSAGE);
+    expect(response.startsWith('HTTP/1.1 405')).toBe(true);
+    expect(response).toContain('Allow: CONNECT');
+    expect(response).toContain(ONLY_CONNECT_MESSAGE);
   });
 
-  it('refuses CONNECT with 501 and closes the connection', async () => {
-    const response = await tlsExchange('CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n');
-    expect(response.startsWith('HTTP/1.1 501 Not Implemented')).toBe(true);
-    expect(response).toContain('Connection: close');
-    expect(response).toContain(NOT_IMPLEMENTED_MESSAGE);
-  });
-
-  it('refuses upgrade requests with 501', async () => {
+  it('refuses upgrade requests from a paired instance with 405', async () => {
     const response = await tlsExchange(
       'GET / HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n'
     );
-    expect(response.startsWith('HTTP/1.1 501')).toBe(true);
+    expect(response.startsWith('HTTP/1.1 405')).toBe(true);
+    expect(response).toContain(ONLY_CONNECT_MESSAGE);
   });
 
   it('answers malformed requests with 400', async () => {
@@ -138,6 +134,8 @@ describe('relay server', () => {
     expect((await tlsExchange('GET /pair HTTP/1.1\r\nHost: relay\r\n\r\n', null)).startsWith('HTTP/1.1 404')).toBe(true);
     const connect = await tlsExchange('CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n', null);
     expect(connect.startsWith('HTTP/1.1 403')).toBe(true);
+    const upgrade = await tlsExchange('GET / HTTP/1.1\r\nHost: relay\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n', null);
+    expect(upgrade.startsWith('HTTP/1.1 404')).toBe(true);
   });
 
   it.each([
