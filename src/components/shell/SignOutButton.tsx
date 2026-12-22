@@ -1,11 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { LogOut } from 'lucide-react';
 
 export default function SignOutButton() {
-  const router = useRouter();
   const [signingOut, setSigningOut] = useState(false);
 
   const handleSignOut = async () => {
@@ -17,8 +15,7 @@ export default function SignOutButton() {
         body: JSON.stringify({ action: 'logout' }),
       });
     } finally {
-      router.refresh();
-      setSigningOut(false);
+      window.location.assign('/login');
     }
   };
 

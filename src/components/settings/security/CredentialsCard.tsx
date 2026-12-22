@@ -3,7 +3,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, Eye, EyeOff, Loader2, Lock, X } from 'lucide-react';
+import { goToLogin } from '@/components/common/signedOut';
 import { PASSWORD_MAX_LENGTH, PASSWORD_RULES, USERNAME_MAX_LENGTH, USERNAME_PATTERN } from '@/services/auth/passwordRules';
+import SettingsCard from '../shared/SettingsCard';
 
 interface Props {
   username: string;
@@ -53,7 +55,7 @@ export default function CredentialsCard({ username: savedUsername, onSaved, onEr
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
         if (res.status === 401) {
-          router.refresh();
+          goToLogin();
           return;
         }
         setCurrentPassword('');
@@ -74,7 +76,7 @@ export default function CredentialsCard({ username: savedUsername, onSaved, onEr
   };
 
   return (
-    <section className="bg-gunmetal-card border border-gunmetal-border rounded-lg shadow-sm p-4 sm:p-5">
+    <SettingsCard>
       <div className="flex items-start gap-2.5 mb-4">
         <Lock className="w-4 h-4 text-slate-300 mt-0.5 flex-shrink-0" />
         <div>
@@ -200,6 +202,6 @@ export default function CredentialsCard({ username: savedUsername, onSaved, onEr
           </button>
         </div>
       </form>
-    </section>
+    </SettingsCard>
   );
 }

@@ -1,9 +1,19 @@
 # OpenFareScraper-Proxy Changelog
 
 *Last updated: 2026-12-21*  
-*Current Version: v0.1.7*
+*Current Version: v0.1.8*
 
 ## Changelog
+
+### Release v0.1.8
+- Split the admin page into a dashboard at `/dashboard` and a settings page at `/settings/[tab]`, as in FlightSentry and OpenFareScraper. Sign-in and first-start password setup moved to `/login`. `/` goes to `/dashboard` when signed in and to `/login` when not.
+- A signed-out visit to a page goes to `/login?next=<page>`, and back to that page after sign-in. `next` accepts only `/dashboard`, `/settings` and pages below them, and refuses backslashes and control characters. Anything else goes to the dashboard.
+- Sign-out goes to `/login`. When a session has ended, a status check or save goes to `/login` instead of reloading the page.
+- The navbar has **Dashboard** and **Settings** links, highlighted on the current page. The logo links to `/dashboard`.
+- The dashboard has Relay Status and Paired Instances. **Pair an Instance** is now a button on Paired Instances that opens a modal, and **Re-pair** opens the same modal for that instance. While a new code is shown, the modal shows only the code, the countdown, **Cancel Code** and **Done**. Closing it keeps the code valid, and the button changes to **Show Pairing Code** to reopen it. The modal closes when the instance pairs. The dashboard keeps checking status while it is open.
+- Settings has **General** (Application Version, and Application Timezone & Environment Time) and **Security** (Relay Certificate, and Update Username & Password) tabs. `/settings` goes to `/settings/general`, and an unknown tab goes to General. Switching tabs changes the URL without reloading the page. The roadmap planned Application Version on the dashboard. It is under General, as in FlightSentry and OpenFareScraper.
+- Moved the admin components from `src/components/admin/` to `dashboard/` and `settings/`, following the design guide's layout.
+- Added unit tests for the `next` check, the sign-in path and the settings tab names.
 
 ### Release v0.1.7
 - Added destination rules, in `src/relay/destinations/`. The relay does not use them yet: paired connections still get `501`. v0.1.9 Relay Traffic applies them to every `CONNECT` request.

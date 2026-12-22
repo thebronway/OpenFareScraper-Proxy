@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { Clock } from 'lucide-react';
 import { TIME_FORMATS, type TimeFormat } from '@/config/timeFormat';
-import { formatClock } from './statusFormat';
+import { formatClock } from '@/components/common/statusFormat';
+import SettingsCard from '../shared/SettingsCard';
 
 interface Props {
   timezone: string;
@@ -26,7 +27,7 @@ export default function TimezoneCard({ timezone, timeFormat, saving, onTimeForma
   }, [timezone, timeFormat]);
 
   return (
-    <section className="bg-gunmetal-card border border-gunmetal-border rounded-lg shadow-sm p-4 sm:p-5 space-y-3">
+    <SettingsCard className="space-y-3">
       <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
         <Clock className="w-4 h-4 text-slate-400" />
         <span>Application Timezone &amp; Environment Time</span>
@@ -81,6 +82,6 @@ export default function TimezoneCard({ timezone, timeFormat, saving, onTimeForma
           })}
         </div>
       </div>
-    </section>
+    </SettingsCard>
   );
 }

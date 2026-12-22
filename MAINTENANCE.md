@@ -28,7 +28,7 @@ The admin page is served over plain HTTP. For HTTPS, put a reverse proxy on the 
 
 ### Change or Reset the Admin Password
 
-To change the username or password while signed in, use **Update Username & Password** on the admin page. It needs the current password, and signs out every other session. A wrong current password counts toward the sign-in lockout.
+To change the username or password while signed in, use **Update Username & Password** under **Settings › Security**. It needs the current password, and signs out every other session. A wrong current password counts toward the sign-in lockout.
 
 If the password is lost, reset it from the host:
 
@@ -50,7 +50,7 @@ The admin page shows the public IPv4 address the relay's traffic leaves from. Th
 
 ### Relay Certificate
 
-The relay port uses a self-signed ECDSA P-256 certificate, valid for 10 years. The relay creates it on first start and keeps it, with its private key, in the `relay_certificate` table. The admin page's **Relay Certificate** card shows the SHA-256 fingerprint and dates.
+The relay port uses a self-signed ECDSA P-256 certificate, valid for 10 years. The relay creates it on first start and keeps it, with its private key, in the `relay_certificate` table. The **Relay Certificate** card under **Settings › Security** shows the SHA-256 fingerprint and dates.
 
 - **Replace Certificate** creates a new key and certificate. The relay loads it within 10 seconds, without a restart. It also removes every paired instance and any active pairing code, so every OpenFareScraper instance must pair again, so replace it only if the private key may have been exposed, such as a copied data volume.
 - The private key stays in the database. It is never sent to the admin page or included in `GET /api/status`.
@@ -58,7 +58,7 @@ The relay port uses a self-signed ECDSA P-256 certificate, valid for 10 years. T
 
 ### Pairing
 
-The admin page's **Pair an Instance** card creates a one-time `ofsp1:` code for a named instance. The code holds the relay address, the relay's fingerprint and a secret. It is shown once, expires after 15 minutes, works once and stops working after 5 wrong secrets. A new code replaces the last one.
+**Pair an Instance** on the dashboard opens a modal that creates a one-time `ofsp1:` code for a named instance. The code holds the relay address, the relay's fingerprint and a secret. It is shown only in the browser tab that created it, expires after 15 minutes, works once and stops working after 5 wrong secrets. A new code replaces the last one.
 
 - The relay address is what OpenFareScraper connects to, as `host:port`: the public IP address and relay port for a forwarded port, or the relay's VPN address.
 - The relay trusts only paired client certificates, up to 10. Any other connection is closed straight after the TLS handshake, unless a code is active.
@@ -186,7 +186,7 @@ curl -sS -m 5 http://127.0.0.1:4101/
 ./scripts/probe-pairing.sh --hold --address 127.0.0.1:4111            # hold a paired connection until a revoke or re-pair closes it
 ```
 
-`--address` overrides the address in the code. The probe keeps its key and the paired relay in `.probe/`. Delete that folder to start as a new instance.
+`--address` overrides the address in the code. The probe keeps its key and the paired relay in `.probe/`. Delete that folder to start as a new instance. A probe that is already paired gets `501` from `/pair`, so delete the folder before pairing it again. For a re-pair, delete only `.probe/identity.json`, so the probe pairs with a new certificate.
 
 ### Probe Destination Rules
 `scripts/probe-destination.sh` checks a destination against the relay's rules and reports the address it resolved to, or why it was refused. The port defaults to 443. `--connect` also opens one TCP connection to the checked address and closes it, without sending a request:

@@ -3,6 +3,7 @@ import { BookOpen, Coffee, Container, ExternalLink, Globe } from 'lucide-react';
 import VersionPill from '@/components/common/VersionPill';
 import GitHubIcon from '@/components/shell/GitHubIcon';
 import { LINKS } from '@/config/links';
+import SettingsCard from '../shared/SettingsCard';
 
 interface Props {
   version: string;
@@ -27,7 +28,7 @@ const SUPPORT_LINKS: { href: string; label: string; Icon: Icon; iconClass: strin
 /** Application Version and Documentation, Help & Support, as in FlightSentry and OpenFareScraper. */
 export default function AppVersionCard({ version, latestVersion = null }: Props) {
   return (
-    <section className="bg-gunmetal-card border border-gunmetal-border rounded-lg shadow-sm p-4 sm:p-5 space-y-4">
+    <SettingsCard className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-gunmetal-border/70">
         <div className="space-y-1">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">Application Version</h4>
@@ -69,6 +70,6 @@ export default function AppVersionCard({ version, latestVersion = null }: Props)
           ))}
         </div>
       </div>
-    </section>
+    </SettingsCard>
   );
 }

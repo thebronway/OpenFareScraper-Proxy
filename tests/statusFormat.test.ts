@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatClock, formatCountdown, formatLastConnected, formatTimestamp, formatUptime, lookupHost, shortFingerprint } from '@/components/admin/statusFormat';
+import { formatClock, formatCountdown, formatLastConnected, formatTimestamp, formatUptime, lookupHost, shortFingerprint } from '@/components/common/statusFormat';
 
 describe('formatUptime', () => {
   it.each([

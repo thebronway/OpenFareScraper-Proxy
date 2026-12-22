@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { MonitorSmartphone, RefreshCw, Trash2 } from 'lucide-react';
+import { Link2, MonitorSmartphone, RefreshCw, Trash2 } from 'lucide-react';
 import type { TimeFormat } from '@/config/timeFormat';
 import type { StatusReport } from '@/services/status/statusReport';
 import { useHydrated } from '@/hooks/useHydrated';
-import { formatLastConnected, formatTimestamp, shortFingerprint } from './statusFormat';
+import { formatLastConnected, formatTimestamp, shortFingerprint } from '@/components/common/statusFormat';
 
 export type PairedInstanceSummary = StatusReport['pairing']['instances'][number];
 
@@ -14,6 +14,9 @@ interface Props {
   timezone: string;
   timeFormat: TimeFormat;
   busy: boolean;
+  /** Whether a pairing code is active, so the button reopens it. */
+  codeActive: boolean;
+  onPair: () => void;
   onRepair: (instance: PairedInstanceSummary) => void;
   onRevoke: (instance: PairedInstanceSummary) => void;
 }
@@ -33,7 +36,7 @@ function useNow(): number | null {
 }
 
 /** The OpenFareScraper instances trusted on the relay port, by their client certificate. */
-export default function PairedInstancesCard({ pairing, timezone, timeFormat, busy, onRepair, onRevoke }: Props) {
+export default function PairedInstancesCard({ pairing, timezone, timeFormat, busy, codeActive, onPair, onRepair, onRevoke }: Props) {
   const { instances, maxInstances } = pairing;
   const now = useNow();
   const time = (iso: string) => formatTimestamp(iso, timezone, timeFormat);
@@ -45,11 +48,19 @@ export default function PairedInstancesCard({ pairing, timezone, timeFormat, bus
         <span className="inline-flex items-center px-2.5 py-0.5 rounded border text-xs font-semibold bg-gunmetal-canvas border-gunmetal-border text-slate-300">
           {instances.length} of {maxInstances}
         </span>
+        <button
+          type="button"
+          onClick={onPair}
+          className="ml-auto min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-800/75 hover:bg-slate-700/85 border border-slate-500/80 hover:border-slate-400 text-slate-100 hover:text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+        >
+          <Link2 className="h-3.5 w-3.5" />
+          <span>{codeActive ? 'Show Pairing Code' : 'Pair an Instance'}</span>
+        </button>
       </div>
 
       {instances.length === 0 ? (
         <div className="p-3.5 rounded-lg bg-gunmetal-canvas border border-gunmetal-border">
-          <p className="text-sm text-gunmetal-muted">No instances paired yet. Create a pairing code below.</p>
+          <p className="text-sm text-gunmetal-muted">No instances paired yet. Select Pair an Instance to create a pairing code.</p>
         </div>
       ) : (
         <ul className="space-y-2">

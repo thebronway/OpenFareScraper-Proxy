@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Activity, AlertCircle, RefreshCw } from 'lucide-react';
 import type { TimeFormat } from '@/config/timeFormat';
 import type { StatusReport } from '@/services/status/statusReport';
-import { formatTimestamp, formatUptime, lookupHost } from './statusFormat';
+import { formatTimestamp, formatUptime, lookupHost } from '@/components/common/statusFormat';
 
 interface Props {
   report: StatusReport;

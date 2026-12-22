@@ -5,23 +5,16 @@ import FloatingToast from '@/components/common/FloatingToast';
 import type { TimeFormat } from '@/config/timeFormat';
 import { useToast } from '@/hooks/useToast';
 import type { StatusReport } from '@/services/status/statusReport';
-import AppVersionCard from './AppVersionCard';
-import CredentialsCard from './CredentialsCard';
 import PairedInstancesCard, { type PairedInstanceSummary } from './PairedInstancesCard';
-import PairingCard from './PairingCard';
-import RelayCertificateCard from './RelayCertificateCard';
+import PairingModal from './PairingModal';
 import RelayStatusCard from './RelayStatusCard';
-import ReplaceCertificateModal from './ReplaceCertificateModal';
 import RevokeInstanceModal from './RevokeInstanceModal';
-import TimezoneCard from './TimezoneCard';
 import { useRelayStatus, type ActionResult } from './useRelayStatus';
-import { useTimeFormat } from './useTimeFormat';
 
 interface Props {
   initialReport: StatusReport;
   timezone: string;
-  initialTimeFormat: TimeFormat;
-  username: string;
+  timeFormat: TimeFormat;
 }
 
 /** The toast after Refresh IP. */
@@ -33,15 +26,12 @@ function refreshToast(result: ActionResult): { message: string; type: 'success' 
   return { message: 'The public IP lookup is off.', type: 'success' };
 }
 
-/** The signed-in page: relay status, pairing, certificate, version, timezone and the admin credentials. */
-export default function RelayOverview({ initialReport, timezone, initialTimeFormat, username }: Props) {
-  const { report, refreshing, refreshPublicIp, replacing, replaceCertificate, pairingBusy, newCode, createPairingCode, cancelPairingCode, revokeInstance } =
-    useRelayStatus(initialReport);
-  const [confirmReplace, setConfirmReplace] = useState(false);
+/** The dashboard: relay status, the paired instances and pairing. */
+export default function DashboardClient({ initialReport, timezone, timeFormat }: Props) {
+  const { report, refreshing, refreshPublicIp, pairingBusy, newCode, createPairingCode, cancelPairingCode, revokeInstance } = useRelayStatus(initialReport);
   const [repairTarget, setRepairTarget] = useState<PairedInstanceSummary | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<PairedInstanceSummary | null>(null);
-  const pairingCardRef = useRef<HTMLElement>(null);
-  const { timeFormat, saving, saveTimeFormat } = useTimeFormat(initialTimeFormat);
+  const [pairingOpen, setPairingOpen] = useState(false);
   const { toast, showToast, dismissToast, pauseToastTimer, resumeToastTimer } = useToast();
 
   // Announce an instance that paired, or re-paired with a new certificate, while the page is open
@@ -54,11 +44,15 @@ export default function RelayOverview({ initialReport, timezone, initialTimeForm
     const names = (list: PairedInstanceSummary[]) => list.map((instance) => instance.name).join(', ');
     if (added.length > 0) showToast(`Paired ${names(added)}.`, 'success');
     if (repaired.length > 0) showToast(`Re-paired ${names(repaired)} with a new certificate.`, 'success');
+    if (added.length > 0 || repaired.length > 0) setPairingOpen(false);
   }, [report.pairing.instances, showToast]);
 
-  // Leave re-pair mode if the instance is revoked meanwhile, or by another session
+  // Close the re-pair modal if the instance is revoked meanwhile, or by another session
   useEffect(() => {
-    if (repairTarget && !report.pairing.instances.some((instance) => instance.id === repairTarget.id)) setRepairTarget(null);
+    if (repairTarget && !report.pairing.instances.some((instance) => instance.id === repairTarget.id)) {
+      setRepairTarget(null);
+      setPairingOpen(false);
+    }
   }, [report.pairing.instances, repairTarget]);
 
   const handleCreateCode = async (instanceName: string, address: string) => {
@@ -69,9 +63,19 @@ export default function RelayOverview({ initialReport, timezone, initialTimeForm
     showToast(result.ok ? created : (result.error ?? 'The pairing code was not created.'), result.ok ? 'success' : 'error');
   };
 
+  const handlePair = () => {
+    setRepairTarget(null);
+    setPairingOpen(true);
+  };
+
   const handleRepair = (instance: PairedInstanceSummary) => {
     setRepairTarget(instance);
-    pairingCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setPairingOpen(true);
+  };
+
+  const handleClosePairing = () => {
+    setPairingOpen(false);
+    setRepairTarget(null);
   };
 
   const handleRevoke = async () => {
@@ -93,18 +97,6 @@ export default function RelayOverview({ initialReport, timezone, initialTimeForm
     showToast(message, type);
   };
 
-  const handleReplaceCertificate = async () => {
-    const result = await replaceCertificate();
-    setConfirmReplace(false);
-    showToast(result.ok ? 'Certificate replaced. Paired instances must pair again.' : (result.error ?? 'The certificate was not replaced.'), result.ok ? 'success' : 'error');
-  };
-
-  const handleTimeFormatChange = async (next: TimeFormat) => {
-    if (saving || next === timeFormat) return;
-    const result = await saveTimeFormat(next);
-    showToast(result.ok ? `Times now show in ${next === '24h' ? '24-hour' : '12-hour'} format.` : (result.error ?? 'The time format was not saved.'), result.ok ? 'success' : 'error');
-  };
-
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-slate-100">Dashboard</h1>
@@ -115,11 +107,13 @@ export default function RelayOverview({ initialReport, timezone, initialTimeForm
         timezone={timezone}
         timeFormat={timeFormat}
         busy={pairingBusy}
+        codeActive={report.pairing.code?.state === 'active'}
+        onPair={handlePair}
         onRepair={handleRepair}
         onRevoke={setRevokeTarget}
       />
-      <PairingCard
-        ref={pairingCardRef}
+      <PairingModal
+        isOpen={pairingOpen}
         pairing={report.pairing}
         newCode={newCode}
         busy={pairingBusy}
@@ -129,26 +123,8 @@ export default function RelayOverview({ initialReport, timezone, initialTimeForm
         repairTarget={repairTarget}
         onCreate={(instanceName, address) => void handleCreateCode(instanceName, address)}
         onCancel={() => void handleCancelCode()}
-        onCancelRepair={() => setRepairTarget(null)}
+        onClose={handleClosePairing}
         onCopied={showToast}
-      />
-      <RelayCertificateCard
-        certificate={report.certificate}
-        timezone={timezone}
-        timeFormat={timeFormat}
-        replacing={replacing}
-        onReplace={() => setConfirmReplace(true)}
-        onCopied={showToast}
-      />
-      <AppVersionCard version={report.version} />
-      <TimezoneCard timezone={timezone} timeFormat={timeFormat} saving={saving} onTimeFormatChange={(next) => void handleTimeFormatChange(next)} />
-      <CredentialsCard username={username} onSaved={(message) => showToast(message, 'success')} onError={(message) => showToast(message, 'error')} />
-
-      <ReplaceCertificateModal
-        isOpen={confirmReplace}
-        replacing={replacing}
-        onConfirm={() => void handleReplaceCertificate()}
-        onCancel={() => setConfirmReplace(false)}
       />
       <RevokeInstanceModal
         instanceName={revokeTarget?.name ?? null}

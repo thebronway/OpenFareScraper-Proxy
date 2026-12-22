@@ -14,6 +14,8 @@ import {
 interface AuthCardProps {
   mode: 'setup' | 'login';
   defaultUsername: string;
+  /** The page to open after sign-in, already checked by sanitizeRedirectPath. */
+  nextPath: string;
 }
 
 const INPUT_CLASS =
@@ -21,7 +23,7 @@ const INPUT_CLASS =
 const LABEL_CLASS = 'block text-xs font-semibold text-slate-300 mb-1.5';
 
 /** First-start password setup and sign-in, matching OpenFareScraper's sign-in card. */
-export default function AuthCard({ mode, defaultUsername }: AuthCardProps) {
+export default function AuthCard({ mode, defaultUsername, nextPath }: AuthCardProps) {
   const router = useRouter();
   const isSetup = mode === 'setup';
 
@@ -63,7 +65,7 @@ export default function AuthCard({ mode, defaultUsername }: AuthCardProps) {
       const data = await res.json().catch(() => ({}));
 
       if (res.ok && data.ok) {
-        router.refresh();
+        router.replace(nextPath);
         return;
       }
 

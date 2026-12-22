@@ -1,7 +1,7 @@
 # OpenFareScraper-Proxy Roadmap
 
 *Last updated: 2026-12-21*  
-*Current Version: v0.1.7*
+*Current Version: v0.1.8*
 
 ## Overview
 OpenFareScraper-Proxy is a small relay container that runs at another site, so OpenFareScraper's searches can use that site's internet connection. The browser stays in OpenFareScraper, and only its traffic passes through the relay. This document tracks the releases needed to build it. Each release is kept small, so it can be tested on its own before the next one starts.
@@ -9,15 +9,6 @@ OpenFareScraper-Proxy is a small relay container that runs at another site, so O
 OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later release adds the reverse direction, where the relay connects to OpenFareScraper.
 
 ## Release Roadmap
-
-### Release v0.1.8: Dashboard & Settings Pages
-- **One Page Will Not Hold Every Card**
-  - *Problem:* Every card is on one page, and later releases add traffic, limits, activity and update settings.
-  - *Proposed Solution:*
-    1. Split the admin page into a dashboard and a settings page with routing, as in FlightSentry and OpenFareScraper. `/` goes to `/dashboard` when signed in and to `/login` when not, and sign-in moves to `/login`.
-    2. Add Dashboard and Settings links to the navbar.
-    3. Put Relay Status, Paired Instances, Pair an Instance and Application Version on the dashboard.
-    4. Add settings tabs at `/settings/[tab]`, with `/settings` going to the first tab: **General** (Application Timezone & Environment Time) and **Security** (Relay Certificate and the admin credentials).
 
 ### Release v0.1.9: Relay Traffic
 - **Forward OpenFareScraper's Traffic**

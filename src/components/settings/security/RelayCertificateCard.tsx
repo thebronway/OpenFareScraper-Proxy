@@ -5,7 +5,8 @@ import { Copy, KeyRound, RotateCcw } from 'lucide-react';
 import { copyOrSelect } from '@/components/common/copyText';
 import type { TimeFormat } from '@/config/timeFormat';
 import type { StatusReport } from '@/services/status/statusReport';
-import { formatTimestamp } from './statusFormat';
+import { formatTimestamp } from '@/components/common/statusFormat';
+import SettingsCard from '../shared/SettingsCard';
 
 interface Props {
   certificate: StatusReport['certificate'];
@@ -34,7 +35,7 @@ export default function RelayCertificateCard({ certificate, timezone, timeFormat
   };
 
   return (
-    <section className="bg-gunmetal-card border border-gunmetal-border rounded-lg shadow-sm p-4 sm:p-5 space-y-4">
+    <SettingsCard className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <KeyRound className="h-4 w-4 text-slate-300" />
@@ -90,6 +91,6 @@ export default function RelayCertificateCard({ certificate, timezone, timeFormat
         The relay port accepts TLS 1.3 only, with this self-signed ECDSA P-256 certificate. OpenFareScraper checks the fingerprint each time it connects, so
         replacing the certificate removes every paired instance, and each must pair again.
       </p>
-    </section>
+    </SettingsCard>
   );
 }

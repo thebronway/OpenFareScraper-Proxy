@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import { goToLogin } from '@/components/common/signedOut';
 import type { TimeFormat } from '@/config/timeFormat';
 
 export interface SaveResult {
@@ -22,7 +23,7 @@ export function useTimeFormat(initial: TimeFormat) {
         body: JSON.stringify({ action: 'setTimeFormat', timeFormat: next }),
       });
       if (res.status === 401) {
-        window.location.reload();
+        goToLogin();
         return { ok: false, error: 'Signed out.' };
       }
       const data = (await res.json().catch(() => ({}))) as { settings?: { timeFormat?: TimeFormat }; error?: string };
