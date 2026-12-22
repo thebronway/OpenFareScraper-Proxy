@@ -1,4 +1,4 @@
-/** Version comparison, copied from OpenFareScraper for the version pill and the v0.1.12 update check. */
+/** Version comparison, copied from OpenFareScraper for the version pill and the v0.1.13 update check. */
 function parseSemver(raw: string): [number, number, number] | null {
   const cleaned = raw.trim().replace(/^v/i, '');
   const match = cleaned.match(/^(\d+)\.(\d+)\.(\d+)/);

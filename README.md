@@ -1,7 +1,7 @@
 # OpenFareScraper-Proxy
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Version](https://img.shields.io/badge/version-v0.1.6-green.svg)
+![Version](https://img.shields.io/badge/version-v0.1.7-green.svg)
 
 ### A small self-hosted relay that lets [OpenFareScraper](https://github.com/thebronway/OpenFareScraper) search through another site's internet connection.
 Built with Next.js, SQLite, Node.js 24, and Docker.
@@ -36,6 +36,8 @@ There are two kinds:
 **Why not an API key?** An API key is a password sent with every connection. It only proves who the caller is, so OpenFareScraper could not tell the real relay from an impostor that collects the key. It does not encrypt anything by itself, and if it is ever captured it can be reused. With certificates the secret is never sent, so there is nothing to capture.
 
 **Replace vs revoke.** Think of the relay as a house. *Revoking* an instance takes back one person's key: that instance can no longer connect, and the others keep working. *Replacing* the relay's certificate changes the front-door lock: every instance's saved fingerprint stops matching, so every instance must pair again. Replace it only if you think the relay's private key has been exposed, for example if someone copied its data folder.
+
+**The relay only reaches the public internet.** It refuses addresses on the host's own network, such as private, loopback, link-local and cloud metadata addresses, and connects to port 443 only. It checks the address after looking the hostname up and connects to that same address, so a hostname cannot point it at a local device.
 
 **Setup stays simple.** You will not handle certificates or fingerprints by hand. The admin page creates a one-time pairing code that you paste into OpenFareScraper. The code carries the relay's address and fingerprint, and OpenFareScraper creates its own client certificate and registers it with the relay.
 

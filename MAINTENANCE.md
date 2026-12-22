@@ -188,6 +188,15 @@ curl -sS -m 5 http://127.0.0.1:4101/
 
 `--address` overrides the address in the code. The probe keeps its key and the paired relay in `.probe/`. Delete that folder to start as a new instance.
 
+### Probe Destination Rules
+`scripts/probe-destination.sh` checks a destination against the relay's rules and reports the address it resolved to, or why it was refused. The port defaults to 443. `--connect` also opens one TCP connection to the checked address and closes it, without sending a request:
+
+```bash
+./scripts/probe-destination.sh www.google.com             # Allowed www.google.com:443: would connect to ...
+./scripts/probe-destination.sh 192.168.1.1                # Refused 192.168.1.1:443: private network (192.168.1.1)
+./scripts/probe-destination.sh www.google.com --connect   # opens and closes one connection
+```
+
 ### Check the Relay Certificate
 The fingerprint should match the admin page's Relay Certificate card:
 

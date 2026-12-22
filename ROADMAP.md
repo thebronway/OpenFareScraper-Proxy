@@ -1,7 +1,7 @@
 # OpenFareScraper-Proxy Roadmap
 
 *Last updated: 2026-12-21*  
-*Current Version: v0.1.6*
+*Current Version: v0.1.7*
 
 ## Overview
 OpenFareScraper-Proxy is a small relay container that runs at another site, so OpenFareScraper's searches can use that site's internet connection. The browser stays in OpenFareScraper, and only its traffic passes through the relay. This document tracks the releases needed to build it. Each release is kept small, so it can be tested on its own before the next one starts.
@@ -10,27 +10,26 @@ OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later r
 
 ## Release Roadmap
 
-### Release v0.1.7: Destination Rules
-- **The Relay Must Not Reach the Host's Network**
-  - *Problem:* Without rules, a relay could be used to reach devices on the host's local network.
+### Release v0.1.8: Dashboard & Settings Pages
+- **One Page Will Not Hold Every Card**
+  - *Problem:* Every card is on one page, and later releases add traffic, limits, activity and update settings.
   - *Proposed Solution:*
-    1. Add a destination check, tested on its own before any traffic is relayed.
-    2. Block private, loopback, link-local, CGNAT, multicast and cloud metadata addresses for IPv4 and IPv6, including IPv4-mapped IPv6 addresses.
-    3. Check the address after the DNS lookup and connect to that same address, so a hostname cannot be switched to a local address after it is checked.
-    4. Connect over IPv4 only, so Google sees one consistent address that matches the public IP address shown. IPv6 may become a setting later.
-    5. Allow `CONNECT` to port 443 only. Everything Google and KAYAK need is HTTPS.
+    1. Split the admin page into a dashboard and a settings page with routing, as in FlightSentry and OpenFareScraper. `/` goes to `/dashboard` when signed in and to `/login` when not, and sign-in moves to `/login`.
+    2. Add Dashboard and Settings links to the navbar.
+    3. Put Relay Status, Paired Instances, Pair an Instance and Application Version on the dashboard.
+    4. Add settings tabs at `/settings/[tab]`, with `/settings` going to the first tab: **General** (Application Timezone & Environment Time) and **Security** (Relay Certificate and the admin credentials).
 
-### Release v0.1.8: Relay Traffic
+### Release v0.1.9: Relay Traffic
 - **Forward OpenFareScraper's Traffic**
   - *Problem:* The relay does not yet carry any traffic.
   - *Proposed Solution:*
-    1. Accept HTTP `CONNECT` requests on the relay port from paired instances only, with every destination passing the v0.1.7 rules.
+    1. Accept HTTP `CONNECT` requests on the relay port from paired instances only, with every destination passing the destination rules added in v0.1.7.
     2. Look up hostnames at the relay, so DNS answers match the relay's location.
     3. Refuse anything else, including plain HTTP requests, with a clear error.
     4. Test with a probe that runs a page load through the relay and reports the public IP address seen.
     5. Show the open connections for each paired instance, and the total on the Relay Status card.
 
-### Release v0.1.9: Allowed Sites
+### Release v0.1.10: Allowed Sites
 - **The Relay Should Carry Flight Searches Only**
   - *Problem:* A relay that reaches any public site gives the host less assurance, and could be misused if an OpenFareScraper instance were ever compromised.
   - *Proposed Solution:*
@@ -38,14 +37,14 @@ OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later r
     2. Let the host switch to allowing any public site.
     3. Record blocked domains, and tune the list on the development instance until Google and KAYAK pages load as they do without the relay.
 
-### Release v0.1.10: Pause & Limits
+### Release v0.1.11: Pause & Limits
 - **The Host's Connection Needs Protecting**
   - *Problem:* The relay uses someone else's internet connection, and the host needs control over how much.
   - *Proposed Solution:*
     1. Add a pause switch on the admin page that refuses new connections and closes open ones.
     2. Add optional daily limits on connections and data transferred, off by default, with suggested values shown beside the setting and a clear error when a limit is reached. Days reset at midnight in the container's `TZ`.
 
-### Release v0.1.11: Recent Activity
+### Release v0.1.12: Recent Activity
 - **The Host Cannot See What Was Used**
   - *Problem:* The host has no record of how the relay is being used.
   - *Proposed Solution:*
@@ -53,7 +52,7 @@ OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later r
     2. Show refused connections and the reason, including blocked domains.
     3. Keep 30 days of history and delete older entries automatically.
 
-### Release v0.1.12: Update Checks & Announcements
+### Release v0.1.13: Update Checks & Announcements
 - **Hosts Do Not Follow GitHub**
   - *Problem:* A host may never learn that a newer or security-fix version exists.
   - *Proposed Solution:*

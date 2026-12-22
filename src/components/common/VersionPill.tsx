@@ -2,7 +2,7 @@ import { getVersionUpdateSeverity, type VersionUpdateSeverity } from '@/utils/se
 
 interface Props {
   version: string;
-  /** The latest release on GitHub. Passed in by the update check from v0.1.12. */
+  /** The latest release on GitHub. Passed in by the update check from v0.1.13. */
   latestVersion?: string | null;
   prefix?: string;
 }

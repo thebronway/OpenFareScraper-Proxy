@@ -6,7 +6,7 @@ import { LINKS } from '@/config/links';
 
 interface Props {
   version: string;
-  /** The latest release on GitHub, from the update check in v0.1.12. */
+  /** The latest release on GitHub, from the update check in v0.1.13. */
   latestVersion?: string | null;
 }
 

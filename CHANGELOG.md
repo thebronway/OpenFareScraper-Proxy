@@ -1,9 +1,19 @@
 # OpenFareScraper-Proxy Changelog
 
 *Last updated: 2026-12-21*  
-*Current Version: v0.1.6*
+*Current Version: v0.1.7*
 
 ## Changelog
+
+### Release v0.1.7
+- Added destination rules, in `src/relay/destinations/`. The relay does not use them yet: paired connections still get `501`. v0.1.9 Relay Traffic applies them to every `CONNECT` request.
+- Refused addresses, with `net.BlockList`: IPv4 "this network", private, shared address space (CGNAT), loopback, link-local, reserved, documentation, 6to4 relay, benchmarking, multicast and broadcast ranges; IPv6 unspecified, loopback, NAT64, discard, `2001::/23`, documentation, 6to4, unique-local, link-local, site-local and multicast ranges; and the cloud metadata addresses `169.254.169.254`, `192.0.0.192`, `100.100.100.200` and `fd00:ec2::254`. IPv4-mapped IPv6 addresses are checked by the IPv4 rules. Each refusal has a reason.
+- A `CONNECT` target must be `host:443`. Other ports, IPv6 literals and malformed targets are refused.
+- Hostnames are looked up at the relay, IPv4 only. If any answer is refused, the destination is refused, as a mix of public and local answers is a sign of a DNS rebinding attempt. The relay connects to the checked address, not the hostname, so a second lookup cannot change it. Forms such as `0x7f.1` and `2130706433` are refused, because the lookup turns them into `127.0.0.1`.
+- Connections to a destination time out after 10 seconds.
+- Added `scripts/probe-destination.sh`, which reports whether a destination is allowed and the address it resolved to, or why it was refused. `--connect` opens one TCP connection and closes it.
+- Added a destination rules paragraph to the README's "How the Relay Is Secured" section.
+- Added unit tests for each refused range and its edges, IPv4-mapped addresses, public addresses, target parsing, ports, mixed and local DNS answers, connecting to the checked address, failed connections and the timeout.
 
 ### Release v0.1.6
 - Added **Revoke** for each paired instance, behind a confirmation dialog. It removes the instance's certificate, along with any re-pair code for it. New connections with that certificate are refused straight away, and open ones are closed within 2 seconds. Other instances keep working.
