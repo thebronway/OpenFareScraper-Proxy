@@ -1,6 +1,6 @@
 # OpenFareScraper-Proxy Roadmap
 
-*Last updated: 2026-12-21*  
+*Last updated: 2026-12-28*  
 *Current Version: v0.1.9*
 
 ## Overview
@@ -17,6 +17,11 @@ OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later r
     1. Allow only Google and KAYAK domain families, their asset domains and `api.ipify.org` by default.
     2. Let the host switch to allowing any public site.
     3. Record blocked domains, and tune the list on the development instance until Google and KAYAK pages load as they do without the relay.
+- **Docker Hub Builds Can Hang on arm64**
+  - *Problem:* The arm64 image is built under QEMU emulation on an x86 runner, with no job timeouts. FlightSentry v1.1.14's publish hung this way and was cancelled at GitHub's 6-hour limit.
+  - *Proposed Solution:*
+    1. Build arm64 on native `ubuntu-24.04-arm` runners instead of QEMU, as FlightSentry v1.1.15 does.
+    2. Add `timeout-minutes` to every job, so a stuck build fails in minutes instead of hours.
 
 ### Release v0.1.11: Pause & Limits
 - **The Host's Connection Needs Protecting**
