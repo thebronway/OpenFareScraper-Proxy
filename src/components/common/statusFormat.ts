@@ -53,6 +53,13 @@ export function formatClock(date: Date, timezone: string, timeFormat: TimeFormat
   }
 }
 
+/** Formats bytes in decimal units, as internet providers do: "0.2 MB", "215 MB" or "1.25 GB". */
+export function formatData(bytes: number): string {
+  const mb = bytes / 1_000_000;
+  if (mb >= 999.5) return `${(mb / 1000).toLocaleString('en-US', { maximumFractionDigits: 2 })} GB`;
+  return `${mb.toLocaleString('en-US', { maximumFractionDigits: mb < 10 ? 1 : 0 })} MB`;
+}
+
 /** The host name of a lookup URL, for "via api.ipify.org". */
 export function lookupHost(url: string | null): string | null {
   if (!url) return null;

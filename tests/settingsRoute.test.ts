@@ -4,6 +4,7 @@ import { GET, POST } from '@/app/api/settings/route';
 import { getDb } from '@/db/index';
 import { createSession, SESSION_COOKIE_NAME } from '@/services/auth/sessions';
 
+const DEFAULT_CONTROLS = { paused: false, dailyLimits: { connections: null, dataMb: null } };
 const ORIGIN = 'http://localhost:4100';
 let cookie = '';
 
@@ -46,11 +47,11 @@ describe('/api/settings', () => {
   it('saves and reads the time format for a signed-in session', async () => {
     const res = await post(JSON.stringify({ action: 'setTimeFormat', timeFormat: '24h' }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ settings: { timeFormat: '24h', siteAccess: 'flight_sites' } });
+    expect(await res.json()).toEqual({ settings: { timeFormat: '24h', siteAccess: 'flight_sites', ...DEFAULT_CONTROLS } });
 
     const getRes = await GET(new NextRequest(`${ORIGIN}/api/settings`, { headers: { host: 'localhost:4100', cookie } }));
     expect(getRes.status).toBe(200);
-    expect(await getRes.json()).toEqual({ settings: { timeFormat: '24h', siteAccess: 'flight_sites' } });
+    expect(await getRes.json()).toEqual({ settings: { timeFormat: '24h', siteAccess: 'flight_sites', ...DEFAULT_CONTROLS } });
   });
 
   it('refuses an invalid format', async () => {

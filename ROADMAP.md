@@ -1,7 +1,7 @@
 # OpenFareScraper-Proxy Roadmap
 
 *Last updated: 2026-12-30*  
-*Current Version: v0.1.10*
+*Current Version: v0.1.11*
 
 ## Overview
 OpenFareScraper-Proxy is a small relay container that runs at another site, so OpenFareScraper's searches can use that site's internet connection. The browser stays in OpenFareScraper, and only its traffic passes through the relay. This document tracks the releases needed to build it. Each release is kept small, so it can be tested on its own before the next one starts.
@@ -9,13 +9,6 @@ OpenFareScraper-Proxy is a small relay container that runs at another site, so O
 OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later release adds the reverse direction, where the relay connects to OpenFareScraper.
 
 ## Release Roadmap
-
-### Release v0.1.11: Pause & Limits
-- **The Host's Connection Needs Protecting**
-  - *Problem:* The relay uses someone else's internet connection, and the host needs control over how much.
-  - *Proposed Solution:*
-    1. Add a pause switch on the admin page that refuses new connections and closes open ones.
-    2. Add optional daily limits on connections and data transferred, off by default, with suggested values shown beside the setting and a clear error when a limit is reached. Days reset at midnight in the container's `TZ`.
 
 ### Release v0.1.12: Recent Activity
 - **The Host Cannot See What Was Used**
@@ -46,6 +39,12 @@ OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later r
     6. Publish the multi-arch image.
     7. Let the host name this relay on the admin page, such as the site it runs at. The name is stored locally.
     8. Include the relay's name, version and update status (the latest version on GitHub and whether an update is available) in the status endpoint, so OpenFareScraper can show them for each relay it uses.
+
+- **Some Google Searches Return No Flights Through the Relay**
+  - *Problem:* On 2026-12-30, a BOS–LAX Google Flights search through the relay returned no flights twice, after 34 seconds each time. The same search without the relay returned 17 flights in 5 seconds, and JFK–LHR worked through the relay. The relay did not damage test downloads or refuse a site the search needs. Google added `sei` and `sgst` parameters to the page address on the latest failed search.
+  - *Proposed Solution:*
+    1. Find the cause by comparing the same searches with and without the relay, and with v0.1.10, spaced out with random waits.
+    2. Fix it in the relay, or in OpenFareScraper if the cause is how its browser behaves behind a proxy, before OpenFareScraper v0.7.19 relies on the relay.
 
 ### Release v0.3.X: Relay Connects to OpenFareScraper
 - **Some Hosts Cannot Open a Port or Run a VPN**

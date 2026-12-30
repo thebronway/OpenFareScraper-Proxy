@@ -4,6 +4,7 @@ import { normalizeSettingsTab, settingsTabFromPath } from '@/components/settings
 describe('normalizeSettingsTab', () => {
   it('accepts the known tabs, ignoring case and spaces', () => {
     expect(normalizeSettingsTab('general')).toBe('general');
+    expect(normalizeSettingsTab('limits')).toBe('limits');
     expect(normalizeSettingsTab('security')).toBe('security');
     expect(normalizeSettingsTab(' Security ')).toBe('security');
   });

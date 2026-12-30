@@ -45,12 +45,15 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     last_attempt_at INTEGER NOT NULL,
     error TEXT
   )`,
-  // Single row (id = 1): admin page preferences and which sites the relay may reach.
+  // Single row (id = 1): admin page preferences, which sites the relay may reach, the pause switch and the daily limits (NULL for none).
   `CREATE TABLE IF NOT EXISTS admin_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     time_format TEXT NOT NULL DEFAULT '12h' CHECK (time_format IN ('12h', '24h')),
     updated_at INTEGER NOT NULL,
-    site_access TEXT NOT NULL DEFAULT 'flight_sites' CHECK (site_access IN ('flight_sites', 'any_public'))
+    site_access TEXT NOT NULL DEFAULT 'flight_sites' CHECK (site_access IN ('flight_sites', 'any_public')),
+    paused INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),
+    daily_connection_limit INTEGER CHECK (daily_connection_limit > 0),
+    daily_data_limit_mb INTEGER CHECK (daily_data_limit_mb > 0)
   )`,
   `INSERT OR IGNORE INTO admin_settings (id, time_format, updated_at) VALUES (1, '12h', 0)`,
   // Single row (id = 1): the relay port's TLS key and self-signed certificate, created on first start.
@@ -105,6 +108,12 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     last_blocked_at INTEGER NOT NULL,
     PRIMARY KEY (day, host)
   )`,
+  // Connections opened and bytes carried per day (YYYY-MM-DD in the container's TZ), written by the relay.
+  `CREATE TABLE IF NOT EXISTS daily_usage (
+    day TEXT PRIMARY KEY,
+    connections INTEGER NOT NULL,
+    bytes INTEGER NOT NULL
+  )`,
 ];
 
 /**
@@ -122,4 +131,8 @@ export const ADDED_COLUMNS: readonly { table: string; column: string; definition
     column: 'site_access',
     definition: "TEXT NOT NULL DEFAULT 'flight_sites' CHECK (site_access IN ('flight_sites', 'any_public'))",
   },
+  // v0.1.11: the pause switch and the daily limits, NULL for no limit
+  { table: 'admin_settings', column: 'paused', definition: 'INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1))' },
+  { table: 'admin_settings', column: 'daily_connection_limit', definition: 'INTEGER CHECK (daily_connection_limit > 0)' },
+  { table: 'admin_settings', column: 'daily_data_limit_mb', definition: 'INTEGER CHECK (daily_data_limit_mb > 0)' },
 ];

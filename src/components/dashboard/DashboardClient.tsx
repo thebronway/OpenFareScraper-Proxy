@@ -9,6 +9,7 @@ import PairedInstancesCard, { type PairedInstanceSummary } from './PairedInstanc
 import PairingModal from './PairingModal';
 import RelayStatusCard from './RelayStatusCard';
 import RevokeInstanceModal from './RevokeInstanceModal';
+import UsageTodayCard from './UsageTodayCard';
 import { useRelayStatus, type ActionResult } from './useRelayStatus';
 
 interface Props {
@@ -26,9 +27,9 @@ function refreshToast(result: ActionResult): { message: string; type: 'success' 
   return { message: 'The public IP lookup is off.', type: 'success' };
 }
 
-/** The dashboard: relay status, the paired instances and pairing. */
+/** The dashboard: relay status, today's usage, the paired instances and pairing. */
 export default function DashboardClient({ initialReport, timezone, timeFormat }: Props) {
-  const { report, refreshing, refreshPublicIp, pairingBusy, newCode, createPairingCode, cancelPairingCode, revokeInstance } = useRelayStatus(initialReport);
+  const { report, refreshing, refreshPublicIp, pausing, setPaused, pairingBusy, newCode, createPairingCode, cancelPairingCode, revokeInstance } = useRelayStatus(initialReport);
   const [repairTarget, setRepairTarget] = useState<PairedInstanceSummary | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<PairedInstanceSummary | null>(null);
   const [pairingOpen, setPairingOpen] = useState(false);
@@ -91,6 +92,12 @@ export default function DashboardClient({ initialReport, timezone, timeFormat }:
     showToast(result.ok ? 'Pairing code cancelled.' : (result.error ?? 'The pairing code was not cancelled.'), result.ok ? 'success' : 'error');
   };
 
+  const handlePauseChange = async (paused: boolean) => {
+    const result = await setPaused(paused);
+    const saved = paused ? 'Relay paused. Open connections close within 2 seconds.' : 'Relay resumed.';
+    showToast(result.ok ? saved : (result.error ?? 'The change was not saved.'), result.ok ? 'success' : 'error');
+  };
+
   const handleRefresh = async () => {
     const result = await refreshPublicIp();
     const { message, type } = result.ok ? refreshToast(result) : { message: result.error ?? 'The refresh failed.', type: 'error' as const };
@@ -101,7 +108,8 @@ export default function DashboardClient({ initialReport, timezone, timeFormat }:
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-slate-100">Dashboard</h1>
 
-      <RelayStatusCard report={report} timezone={timezone} timeFormat={timeFormat} refreshing={refreshing} onRefresh={() => void handleRefresh()} />
+      <RelayStatusCard report={report} timezone={timezone} timeFormat={timeFormat} refreshing={refreshing} onRefresh={() => void handleRefresh()} pausing={pausing} onPauseChange={(paused) => void handlePauseChange(paused)} />
+      <UsageTodayCard usage={report.usage} timezone={timezone} timeFormat={timeFormat} />
       <PairedInstancesCard
         pairing={report.pairing}
         timezone={timezone}

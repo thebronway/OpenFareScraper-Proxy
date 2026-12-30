@@ -16,12 +16,14 @@ import { createConnectionCountsPublisher } from './connectionCounts';
 import { createRelayAccess } from './relayAccess';
 import { closeConnectionsNotPaired, createRelayServer, openTunnelCounts } from './server';
 import { SiteRules } from './siteRules';
+import { UsageGuard } from './usageGuard';
 
 const port = parsePort(process.env.RELAY_PORT, DEFAULT_RELAY_PORT, 'RELAY_PORT');
 const host = process.env.RELAY_HOST?.trim() || '0.0.0.0';
 const startedAt = Date.now();
 const db = getDb();
 const siteRules = new SiteRules(db);
+const usageGuard = new UsageGuard(db, siteRules.open);
 
 function beat(): void {
   try {
@@ -72,7 +74,7 @@ async function start(): Promise<void> {
     }
   };
   const access = createRelayAccess(db, { onPaired: reload });
-  const relay = createRelayServer(certificate, access, { openDestination: siteRules.open });
+  const relay = createRelayServer(certificate, access, { openDestination: usageGuard.open });
   server = relay;
   const publishCounts = createConnectionCountsPublisher(db, () => openTunnelCounts(relay));
   const publish = (): void => {
@@ -91,6 +93,14 @@ async function start(): Promise<void> {
     flushBlockedDomains();
   };
 
+  const applyUsage = (): void => {
+    try {
+      usageGuard.check();
+    } catch (error) {
+      console.error('[Relay] Failed to apply the pause switch and daily limits, or save usage:', error);
+    }
+  };
+
   relay.on('error', (error) => {
     console.error('[Relay] Server error:', error);
     process.exit(1);
@@ -101,10 +111,11 @@ async function start(): Promise<void> {
     beat();
     publish();
     heartbeatTimer = setInterval(beat, HEARTBEAT_INTERVAL_MS);
-    // Picks up a certificate replaced, or an instance revoked or re-paired, from the admin page, and records open connections
+    // Picks up a certificate replaced, an instance revoked or re-paired, or the relay paused, from the admin page, and records usage
     trustTimer = setInterval(() => {
       reload();
       applySiteRules();
+      applyUsage();
       publish();
     }, TRUST_RELOAD_INTERVAL_MS);
     refreshIp();
@@ -129,6 +140,11 @@ function shutdown(signal: string): void {
     clearInterval(publicIpTimer);
   }
   flushBlockedDomains();
+  try {
+    usageGuard.save();
+  } catch (error) {
+    console.error('[Relay] Failed to save daily usage:', error);
+  }
   if (!server) {
     db.close();
     process.exit(0);

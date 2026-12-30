@@ -74,6 +74,17 @@ The **Allowed Sites** card under **Settings › Security** sets which sites pair
 - Ad, analytics, feedback and form autofill domains are expected there, such as `ad.doubleclick.net`, `www.googletagmanager.com` and `content-autofill.googleapis.com`. Searches work without them.
 - If Google or KAYAK searches start failing through the relay only, look for a new domain in the refusals and test with **Any Public Site** before adding it to the list.
 
+### Pause & Daily Limits
+
+**Pause Relay** on the dashboard refuses new connections with `503` and closes open ones within 2 seconds. The relay stays paused after a restart. Pairing still works.
+
+**Settings › Limits** sets daily limits on connections and data, across every paired instance. An empty field means no limit. Usage resets at midnight in the container's `TZ`.
+
+- At the connection limit, new connections get `429` and open ones continue. At the data limit, open ones are closed too. `Retry-After` gives the seconds until midnight.
+- Data is in decimal MB and counts each relayed byte twice, because it crosses the host's connection once to or from the site and once to or from OpenFareScraper. TLS and network overhead are not counted, so an internet provider's figure is slightly higher.
+- The relay saves usage every 2 seconds to the `daily_usage` table, which keeps 30 days.
+- The relay logs `[Relay] Not relaying: <reason>` when it stops, `[Relay] Relaying again.` when it resumes, and the reason for each refused connection.
+
 ## Core Scripts
 
 ### 1. Synchronize `package-lock.json`

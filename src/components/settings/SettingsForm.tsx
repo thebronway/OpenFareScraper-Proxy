@@ -3,13 +3,16 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import FloatingToast from '@/components/common/FloatingToast';
+import type { DailyLimits } from '@/config/dailyLimits';
 import type { SiteAccess } from '@/config/siteAccess';
 import type { TimeFormat } from '@/config/timeFormat';
+import { useDailyLimits } from '@/hooks/useDailyLimits';
 import { useSiteAccess } from '@/hooks/useSiteAccess';
 import { useTimeFormat } from '@/hooks/useTimeFormat';
 import { useToast } from '@/hooks/useToast';
 import type { StatusReport } from '@/services/status/statusReport';
 import GeneralTab from './GeneralTab';
+import LimitsTab from './LimitsTab';
 import SecurityTab from './SecurityTab';
 import { useCertificate } from './security/useCertificate';
 import { DEFAULT_SETTINGS_TAB, normalizeSettingsTab, SETTINGS_TABS, settingsTabFromPath, type SettingsTabId } from './settingsTabs';
@@ -19,17 +22,19 @@ interface Props {
   timezone: string;
   initialTimeFormat: TimeFormat;
   initialSiteAccess: SiteAccess;
+  initialDailyLimits: DailyLimits;
   initialCertificate: StatusReport['certificate'];
   username: string;
 }
 
 /** The settings page: URL-routed tabs that switch without reloading the page, as in OpenFareScraper. */
-export default function SettingsForm({ version, timezone, initialTimeFormat, initialSiteAccess, initialCertificate, username }: Props) {
+export default function SettingsForm({ version, timezone, initialTimeFormat, initialSiteAccess, initialDailyLimits, initialCertificate, username }: Props) {
   const params = useParams<{ tab?: string }>();
   const resolvedTab = normalizeSettingsTab(params?.tab) ?? DEFAULT_SETTINGS_TAB;
   const [activeTab, setActiveTab] = useState<SettingsTabId>(resolvedTab);
   const { timeFormat, saving, saveTimeFormat } = useTimeFormat(initialTimeFormat);
   const { siteAccess, saving: savingSiteAccess, saveSiteAccess } = useSiteAccess(initialSiteAccess);
+  const { dailyLimits, saving: savingDailyLimits, saveDailyLimits } = useDailyLimits(initialDailyLimits);
   const { certificate, replacing, replaceCertificate } = useCertificate(initialCertificate);
   const { toast, showToast, dismissToast, pauseToastTimer, resumeToastTimer } = useToast();
 
@@ -91,6 +96,10 @@ export default function SettingsForm({ version, timezone, initialTimeFormat, ini
             savingTimeFormat={saving}
             onTimeFormatChange={(next) => void handleTimeFormatChange(next)}
           />
+        )}
+
+        {activeTab === 'limits' && (
+          <LimitsTab dailyLimits={dailyLimits} saving={savingDailyLimits} onSave={saveDailyLimits} onNotify={showToast} />
         )}
 
         {activeTab === 'security' && (

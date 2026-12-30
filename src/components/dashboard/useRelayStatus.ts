@@ -17,6 +17,9 @@ export interface ActionResult {
   error?: string;
 }
 
+/** The relay applies a pause within 2 seconds, so the page reads the status again after this long. */
+const PAUSE_POLL_DELAY_MS = 5_000;
+
 /** A pairing code as created, held only in this page's memory: the server keeps just its secret's hash. */
 export interface NewPairingCode {
   code: string;
@@ -35,6 +38,7 @@ async function postAction(
 export function useRelayStatus(initialReport: StatusReport) {
   const [report, setReport] = useState(initialReport);
   const [refreshing, setRefreshing] = useState(false);
+  const [pausing, setPausing] = useState(false);
   const [pairingBusy, setPairingBusy] = useState(false);
   const [newCode, setNewCode] = useState<NewPairingCode | null>(null);
   const busyRef = useRef(refreshing);
@@ -68,6 +72,31 @@ export function useRelayStatus(initialReport: StatusReport) {
       setRefreshing(false);
     }
   }, []);
+
+  const setPaused = useCallback(async (paused: boolean): Promise<ActionResult> => {
+    setPausing(true);
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'setPaused', paused }),
+      });
+      if (res.status === 401) {
+        goToLogin();
+        return { ok: false, error: 'Signed out.' };
+      }
+      const data = (await res.json().catch(() => ({}))) as { settings?: { paused?: boolean }; error?: string };
+      const saved = data.settings?.paused;
+      if (!res.ok || saved === undefined) return { ok: false, error: data.error ?? 'The change was not saved.' };
+      setReport((current) => ({ ...current, usage: { ...current.usage, paused: saved } }));
+      setTimeout(() => void poll(), PAUSE_POLL_DELAY_MS);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Network error. Check the connection to the relay.' };
+    } finally {
+      setPausing(false);
+    }
+  }, [poll]);
 
   /** With repairInstanceId, creates a re-pair code that gives that instance a new certificate. */
   const createPairingCode = useCallback(async (instanceName: string, address: string, repairInstanceId?: number): Promise<ActionResult> => {
@@ -143,6 +172,8 @@ export function useRelayStatus(initialReport: StatusReport) {
     report,
     refreshing,
     refreshPublicIp,
+    pausing,
+    setPaused,
     pairingBusy,
     newCode: visibleCode,
     createPairingCode,

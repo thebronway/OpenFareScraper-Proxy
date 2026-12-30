@@ -74,6 +74,9 @@ describe('columns added after release', () => {
       expect(columnsOf(db, 'pairing_code')).toContain('replaces_instance_id');
       expect(db.prepare('SELECT name, last_connected_at FROM paired_instances').all()).toEqual([{ name: 'Prod', last_connected_at: null }]);
       expect(db.prepare('SELECT time_format, site_access FROM admin_settings').all()).toEqual([{ time_format: '24h', site_access: 'flight_sites' }]);
+      expect(db.prepare('SELECT paused, daily_connection_limit, daily_data_limit_mb FROM admin_settings').all()).toEqual([
+        { paused: 0, daily_connection_limit: null, daily_data_limit_mb: null },
+      ]);
       // A second process opening the same file finds nothing to add
       expect(() => openDatabase(file).close()).not.toThrow();
     } finally {

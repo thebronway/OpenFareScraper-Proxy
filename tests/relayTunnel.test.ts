@@ -326,3 +326,26 @@ describe('tunnel helpers', () => {
     expect(counts.snapshot().size).toBe(0);
   });
 });
+
+describe('refusals from the host settings', () => {
+  it('answers 503 while paused, without a retry time', async () => {
+    await startRelay({ openDestination: async () => ({ ok: false, reason: 'paused', message: 'The host has paused this relay.' }) });
+    const tunnel = await connect('echo.test:443');
+    await tunnel.closed;
+    expect(tunnel.head).toMatch(/^HTTP\/1\.1 503 /);
+    expect(tunnel.head).not.toContain('Retry-After');
+    expect(tunnel.received()).toBe('The host has paused this relay.\n');
+    expect(destinations).toHaveLength(0);
+  });
+
+  it('answers 429 with the retry time over a daily limit', async () => {
+    await startRelay({
+      openDestination: async () => ({ ok: false, reason: 'data limit reached', message: 'Limit reached.', retryAfterSeconds: 90 }),
+    });
+    const tunnel = await connect('echo.test:443');
+    await tunnel.closed;
+    expect(tunnel.head).toMatch(/^HTTP\/1\.1 429 /);
+    expect(tunnel.head).toContain('Retry-After: 90\r\n');
+    expect(tunnel.received()).toBe('Limit reached.\n');
+  });
+});

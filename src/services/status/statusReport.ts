@@ -1,6 +1,10 @@
+import { nextLocalMidnight, reachedLimit, type DailyLimits, type ReachedLimit, type Usage } from '@/config/dailyLimits';
+import { localDay } from '@/db/blockedDomains';
+import { getDailyUsage } from '@/db/dailyUsage';
 import type { Db } from '@/db/index';
 import { getHeartbeat } from '@/db/heartbeats';
 import { getPublicIpStatus } from '@/db/publicIpStatus';
+import { getRelayControls } from '@/db/relayControls';
 import { getRelayConnections } from '@/db/relayConnections';
 import { getRelayCertificate } from '@/db/relayCertificate';
 import { HEARTBEAT_STALE_MS, RELAY_PROCESS_NAME, type RelayState } from '@/services/health';
@@ -17,6 +21,14 @@ export interface StatusReport {
     lastSeenAt: string | null;
     /** Tunnels open now across every instance, or null when the relay is not running. */
     openConnections: number | null;
+  };
+  /** The host's pause switch and daily limits, and what has been used today across every instance. */
+  usage: {
+    paused: boolean;
+    limits: DailyLimits;
+    today: Usage;
+    limitReached: ReachedLimit | null;
+    resetsAt: string;
   };
   publicIp: {
     ip: string | null;
@@ -50,6 +62,8 @@ export function getStatusReport(db: Db, version: string, now: number, settings: 
   const certificate = getRelayCertificate(db);
   // Counts left by a relay that has stopped are not current, so they are shown only while it is running
   const openTunnels = status === 'running' ? getRelayConnections(db) : null;
+  const { paused, limits } = getRelayControls(db);
+  const today = getDailyUsage(db, localDay(now));
   return {
     version,
     relay: {
@@ -62,6 +76,7 @@ export function getStatusReport(db: Db, version: string, now: number, settings: 
       lastSeenAt: iso(heartbeat?.lastSeenAt ?? null),
       openConnections: openTunnels ? [...openTunnels.values()].reduce((sum, open) => sum + open, 0) : null,
     },
+    usage: { paused, limits, today, limitReached: reachedLimit(today, limits), resetsAt: new Date(nextLocalMidnight(now)).toISOString() },
     publicIp: ip
       ? {
           ip: ip.ip,

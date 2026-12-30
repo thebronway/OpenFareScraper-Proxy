@@ -1,9 +1,21 @@
 # OpenFareScraper-Proxy Changelog
 
 *Last updated: 2026-12-30*  
-*Current Version: v0.1.10*
+*Current Version: v0.1.11*
 
 ## Changelog
+
+### Release v0.1.11
+- Added **Pause Relay** and **Resume Relay** to the Relay Status card. While paused, new connections get `503` and open ones are closed within 2 seconds. The relay stays paused after a restart, and pairing still works.
+- Added optional daily limits on connections and data, across every paired instance, under a new **Settings › Limits** tab. Both are off by default, and an empty field means no limit.
+- At the connection limit, new connections get `429` and open ones continue. At the data limit, open ones are also closed within 2 seconds, so usage can go slightly over. The answer names the limit, and `Retry-After` gives the seconds until midnight in the container's `TZ`, when usage resets.
+- Data counts both directions of the host's connection: to and from the sites, and to and from OpenFareScraper. Each relayed byte therefore counts twice. Only connections that open are counted.
+- Added a **Usage Today** card to the dashboard, with connections, data, a bar for each limit that is set, and a notice when a limit is reached.
+- The suggested limits are 7,500 connections and 3,000 MB a day. Test searches used up to 8 connections and 2.8 MB for Google Flights, and 33 connections and 12.2 MB for a KAYAK search that ended at its anti-bot check. At OpenFareScraper's default 150 Google and 100 KAYAK searches a day, that is about 4,500 connections and 1.6 GB.
+- If the relay cannot read the pause switch and limits, it keeps the last ones it read. If it has not read any, it refuses connections with `503`.
+- `POST /api/settings` adds the `setPaused` action (`paused`) and the `setDailyLimits` action (`connections` and `dataMb`, `null` for no limit), and the settings now include `paused` and `dailyLimits`. `GET /api/status` adds `usage`, with the pause state, limits, today's use, the limit reached and the reset time.
+- Added the `daily_usage` table, which the relay saves every 2 seconds and keeps for 30 days, and the `paused`, `daily_connection_limit` and `daily_data_limit_mb` columns in `admin_settings`. The columns are added on start to a database made by an earlier version.
+- Added unit tests for pausing, both limits, connections that arrive together, midnight, restarts, unreadable settings, the refusal answers, the new actions and columns, the status fields and data formatting.
 
 ### Release v0.1.10
 - The relay now reaches only Google and KAYAK by default: `google.com`, `gstatic.com`, `kayak.com`, `r9cdn.net` and `forter.com` (the anti-fraud service KAYAK's pages load) with their subdomains, 186 Google and 45 KAYAK country domains with theirs, and exactly `fonts.googleapis.com` and `api.ipify.org`. Any other site gets `403` before its hostname is looked up, and so does a bare IP address.

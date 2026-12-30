@@ -25,6 +25,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
           timezone={Intl.DateTimeFormat().resolvedOptions().timeZone}
           initialTimeFormat={getTimeFormat(db)}
           initialSiteAccess={getSiteAccess(db)}
+          initialDailyLimits={report.usage.limits}
           initialCertificate={report.certificate}
           username={session.username}
         />

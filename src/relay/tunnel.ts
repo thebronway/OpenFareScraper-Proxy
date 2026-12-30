@@ -11,19 +11,28 @@ export const TUNNEL_IDLE_TIMEOUT_MS = 5 * 60_000;
 export const CONNECT_REQUEST_TIMEOUT_MS = 10_000;
 export const ONLY_CONNECT_MESSAGE = 'The relay only carries HTTPS, through CONNECT.';
 
-/** Applies the destination rules to a CONNECT target and opens a connection to it. Swapped out in tests. */
-export type OpenDestination = (authority: string) => Promise<ConnectOutcome>;
+/** A CONNECT refused by the host's pause switch or daily limits, whatever its destination. */
+export interface HostRefusal {
+  ok: false;
+  reason: 'paused' | 'connection limit reached' | 'data limit reached' | 'settings unavailable';
+  message: string;
+  retryAfterSeconds?: number;
+}
+
+/** Applies the host's settings and the destination rules to a CONNECT target and opens a connection to it. Swapped out in tests. */
+export type OpenDestination = (authority: string) => Promise<ConnectOutcome | HostRefusal>;
 
 const STATUS_LINES: Record<number, string> = {
   400: '400 Bad Request',
   403: '403 Forbidden',
   429: '429 Too Many Requests',
   502: '502 Bad Gateway',
+  503: '503 Service Unavailable',
   504: '504 Gateway Timeout',
 };
 
-/** The status for a refused destination: 400 for a malformed target, 502 or 504 when it cannot be reached, 403 otherwise. */
-export function refusalStatus(reason: ConnectRefusal): number {
+/** The status for a refused CONNECT: 400 for a malformed target, 502 or 504 when it cannot be reached, 503 while paused, 429 over a daily limit, 403 otherwise. */
+export function refusalStatus(reason: ConnectRefusal | HostRefusal['reason']): number {
   switch (reason) {
     case 'invalid target':
       return 400;
@@ -32,6 +41,12 @@ export function refusalStatus(reason: ConnectRefusal): number {
       return 502;
     case 'connect timed out':
       return 504;
+    case 'paused':
+    case 'settings unavailable':
+      return 503;
+    case 'connection limit reached':
+    case 'data limit reached':
+      return 429;
     default:
       return 403;
   }
@@ -59,13 +74,14 @@ export function refusalMessage(reason: ConnectRefusal): string {
 }
 
 /** Writes a complete HTTP response to a raw socket and closes it. */
-export function rejectRawSocket(socket: Duplex, statusLine: string, message: string): void {
+export function rejectRawSocket(socket: Duplex, statusLine: string, message: string, retryAfterSeconds?: number): void {
   const body = `${message}\n`;
   socket.end(
     `HTTP/1.1 ${statusLine}\r\n` +
       'Connection: close\r\n' +
       'Content-Type: text/plain; charset=utf-8\r\n' +
       `Content-Length: ${Buffer.byteLength(body)}\r\n` +
+      (retryAfterSeconds === undefined ? '' : `Retry-After: ${retryAfterSeconds}\r\n`) +
       '\r\n' +
       body
   );
@@ -146,7 +162,9 @@ export function openTunnel(req: http.IncomingMessage, client: net.Socket, head: 
       }
       if (!outcome.ok) {
         console.warn(`[Relay] Refused CONNECT to ${loggable(target)} from ${describe()}: ${outcome.reason}`);
-        rejectRawSocket(client, STATUS_LINES[refusalStatus(outcome.reason)], refusalMessage(outcome.reason));
+        const status = STATUS_LINES[refusalStatus(outcome.reason)];
+        if ('message' in outcome) rejectRawSocket(client, status, outcome.message, outcome.retryAfterSeconds);
+        else rejectRawSocket(client, status, refusalMessage(outcome.reason));
         return;
       }
       const upstream = outcome.socket;

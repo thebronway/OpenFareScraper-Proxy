@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatClock, formatCountdown, formatLastConnected, formatTimestamp, formatUptime, lookupHost, shortFingerprint } from '@/components/common/statusFormat';
+import { formatClock, formatCountdown, formatData, formatLastConnected, formatTimestamp, formatUptime, lookupHost, shortFingerprint } from '@/components/common/statusFormat';
 
 describe('formatUptime', () => {
   it.each([
@@ -54,6 +54,19 @@ describe('lookupHost', () => {
     expect(lookupHost('https://example.com:8443/ip')).toBe('example.com:8443');
     expect(lookupHost(null)).toBeNull();
     expect(lookupHost('nope')).toBeNull();
+  });
+});
+
+describe('formatData', () => {
+  it.each([
+    [0, '0 MB'],
+    [215_118, '0.2 MB'],
+    [9_940_000, '9.9 MB'],
+    [215_400_000, '215 MB'],
+    [999_600_000, '1 GB'],
+    [1_250_000_000, '1.25 GB'],
+  ])('%i bytes is %s', (bytes, text) => {
+    expect(formatData(bytes)).toBe(text);
   });
 });
 
