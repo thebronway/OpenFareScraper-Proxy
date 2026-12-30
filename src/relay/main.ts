@@ -15,11 +15,13 @@ import {
 import { createConnectionCountsPublisher } from './connectionCounts';
 import { createRelayAccess } from './relayAccess';
 import { closeConnectionsNotPaired, createRelayServer, openTunnelCounts } from './server';
+import { SiteRules } from './siteRules';
 
 const port = parsePort(process.env.RELAY_PORT, DEFAULT_RELAY_PORT, 'RELAY_PORT');
 const host = process.env.RELAY_HOST?.trim() || '0.0.0.0';
 const startedAt = Date.now();
 const db = getDb();
+const siteRules = new SiteRules(db);
 
 function beat(): void {
   try {
@@ -32,6 +34,14 @@ function beat(): void {
     });
   } catch (error) {
     console.error('[Relay] Failed to record heartbeat:', error);
+  }
+}
+
+function flushBlockedDomains(): void {
+  try {
+    siteRules.flush();
+  } catch (error) {
+    console.error('[Relay] Failed to record blocked domains:', error);
   }
 }
 
@@ -62,7 +72,7 @@ async function start(): Promise<void> {
     }
   };
   const access = createRelayAccess(db, { onPaired: reload });
-  const relay = createRelayServer(certificate, access);
+  const relay = createRelayServer(certificate, access, { openDestination: siteRules.open });
   server = relay;
   const publishCounts = createConnectionCountsPublisher(db, () => openTunnelCounts(relay));
   const publish = (): void => {
@@ -71,6 +81,14 @@ async function start(): Promise<void> {
     } catch (error) {
       console.error('[Relay] Failed to record open connections:', error);
     }
+  };
+
+  const applySiteRules = (): void => {
+    if (siteRules.mustCloseTunnels()) {
+      const closed = closeConnectionsNotPaired(relay, () => false);
+      console.log(`[Relay] Allowed sites set to Google and KAYAK only. Closed ${closed} open connection(s).`);
+    }
+    flushBlockedDomains();
   };
 
   relay.on('error', (error) => {
@@ -86,6 +104,7 @@ async function start(): Promise<void> {
     // Picks up a certificate replaced, or an instance revoked or re-paired, from the admin page, and records open connections
     trustTimer = setInterval(() => {
       reload();
+      applySiteRules();
       publish();
     }, TRUST_RELOAD_INTERVAL_MS);
     refreshIp();
@@ -109,6 +128,7 @@ function shutdown(signal: string): void {
   if (publicIpTimer) {
     clearInterval(publicIpTimer);
   }
+  flushBlockedDomains();
   if (!server) {
     db.close();
     process.exit(0);

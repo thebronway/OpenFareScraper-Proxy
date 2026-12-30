@@ -3,7 +3,9 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import FloatingToast from '@/components/common/FloatingToast';
+import type { SiteAccess } from '@/config/siteAccess';
 import type { TimeFormat } from '@/config/timeFormat';
+import { useSiteAccess } from '@/hooks/useSiteAccess';
 import { useTimeFormat } from '@/hooks/useTimeFormat';
 import { useToast } from '@/hooks/useToast';
 import type { StatusReport } from '@/services/status/statusReport';
@@ -16,16 +18,18 @@ interface Props {
   version: string;
   timezone: string;
   initialTimeFormat: TimeFormat;
+  initialSiteAccess: SiteAccess;
   initialCertificate: StatusReport['certificate'];
   username: string;
 }
 
 /** The settings page: URL-routed tabs that switch without reloading the page, as in OpenFareScraper. */
-export default function SettingsForm({ version, timezone, initialTimeFormat, initialCertificate, username }: Props) {
+export default function SettingsForm({ version, timezone, initialTimeFormat, initialSiteAccess, initialCertificate, username }: Props) {
   const params = useParams<{ tab?: string }>();
   const resolvedTab = normalizeSettingsTab(params?.tab) ?? DEFAULT_SETTINGS_TAB;
   const [activeTab, setActiveTab] = useState<SettingsTabId>(resolvedTab);
   const { timeFormat, saving, saveTimeFormat } = useTimeFormat(initialTimeFormat);
+  const { siteAccess, saving: savingSiteAccess, saveSiteAccess } = useSiteAccess(initialSiteAccess);
   const { certificate, replacing, replaceCertificate } = useCertificate(initialCertificate);
   const { toast, showToast, dismissToast, pauseToastTimer, resumeToastTimer } = useToast();
 
@@ -94,6 +98,9 @@ export default function SettingsForm({ version, timezone, initialTimeFormat, ini
             certificate={certificate}
             replacing={replacing}
             onReplaceCertificate={replaceCertificate}
+            siteAccess={siteAccess}
+            savingSiteAccess={savingSiteAccess}
+            onSaveSiteAccess={saveSiteAccess}
             username={username}
             timezone={timezone}
             timeFormat={timeFormat}

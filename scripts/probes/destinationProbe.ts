@@ -1,10 +1,12 @@
 /**
- * Checks a destination against the relay's rules, as the relay will for each CONNECT request, and reports the
+ * Checks a destination against the relay's rules, with Google and KAYAK only allowed unless --any-site is given, as the relay will for each CONNECT request, and reports the
  * address it resolved to or why it was refused. Run it through scripts/probe-destination.sh.
  *
  *   destinationProbe.ts <host[:port]>             check only; the port defaults to 443
  *   destinationProbe.ts <host[:port]> --connect   also open one TCP connection to the checked address and close it
+ *   --any-site                                   check as if any public site is allowed
  */
+import { isFlightSite } from '@/relay/destinations/allowedSites';
 import { connectDestination } from '@/relay/destinations/connectDestination';
 import { parseConnectTarget } from '@/relay/destinations/connectTarget';
 import { resolveDestination } from '@/relay/destinations/resolveDestination';
@@ -12,15 +14,16 @@ import { resolveDestination } from '@/relay/destinations/resolveDestination';
 async function main(): Promise<number> {
   const args = process.argv.slice(2);
   const connect = args.includes('--connect');
+  const isSiteAllowed = args.includes('--any-site') ? () => true : isFlightSite;
   const input = args.find((arg) => !arg.startsWith('--'));
   if (!input) {
-    console.error('Usage: probe-destination.sh <host[:port]> [--connect]');
+    console.error('Usage: probe-destination.sh <host[:port]> [--connect] [--any-site]');
     return 2;
   }
   const authority = /:\d+$/.test(input) ? input : `${input}:443`;
 
   if (connect) {
-    const outcome = await connectDestination(authority);
+    const outcome = await connectDestination(authority, { isSiteAllowed });
     if (!outcome.ok) {
       console.log(`Refused ${authority}: ${outcome.reason}${outcome.address ? ` (${outcome.address})` : ''}`);
       return 1;
@@ -33,6 +36,10 @@ async function main(): Promise<number> {
   const parsed = parseConnectTarget(authority);
   if (!parsed.ok) {
     console.log(`Refused ${authority}: ${parsed.reason}`);
+    return 1;
+  }
+  if (!isSiteAllowed(parsed.target.host)) {
+    console.log(`Refused ${authority}: site not allowed`);
     return 1;
   }
   const destination = await resolveDestination(parsed.target);

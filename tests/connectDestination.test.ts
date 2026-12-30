@@ -57,7 +57,18 @@ describe('resolveDestination', () => {
   });
 });
 
+const isSiteAllowed = () => true;
+
 describe('connectDestination', () => {
+  it('refuses a site that is not allowed before looking it up', async () => {
+    const lookup = vi.fn();
+    const connect = vi.fn();
+    expect(await connectDestination('example.com:443', { lookup, connect })).toEqual({ ok: false, reason: 'site not allowed', host: 'example.com' });
+    expect(await connectDestination('8.8.8.8:443', { lookup, connect })).toMatchObject({ reason: 'site not allowed' });
+    expect(lookup).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
+  });
+
   it('connects to the address that was checked, not the hostname', async () => {
     const socket = fakeSocket('connect');
     const connect = vi.fn().mockReturnValue(socket);
@@ -72,7 +83,7 @@ describe('connectDestination', () => {
     const connect = vi.fn();
     expect(await connectDestination('www.google.com:80', { connect })).toEqual({ ok: false, reason: 'port not allowed' });
     expect(await connectDestination('[::1]:443', { connect })).toEqual({ ok: false, reason: 'IPv6 not allowed' });
-    expect(await connectDestination('router.example:443', { connect, lookup: vi.fn().mockResolvedValue(['10.0.0.1']) })).toMatchObject({
+    expect(await connectDestination('router.example:443', { connect, isSiteAllowed, lookup: vi.fn().mockResolvedValue(['10.0.0.1']) })).toMatchObject({
       ok: false,
       reason: 'private network',
     });
@@ -81,14 +92,14 @@ describe('connectDestination', () => {
 
   it('reports a failed connection and destroys the socket', async () => {
     const socket = fakeSocket('error');
-    const outcome = await connectDestination('8.8.8.8:443', { connect: () => socket });
+    const outcome = await connectDestination('8.8.8.8:443', { connect: () => socket, isSiteAllowed });
     expect(outcome).toEqual({ ok: false, reason: 'connect failed', host: '8.8.8.8', address: '8.8.8.8' });
     expect(socket.destroy).toHaveBeenCalled();
   });
 
   it('gives up after the timeout and destroys the socket', async () => {
     const socket = fakeSocket('hang');
-    const outcome = await connectDestination('8.8.8.8:443', { connect: () => socket, timeoutMs: 20 });
+    const outcome = await connectDestination('8.8.8.8:443', { connect: () => socket, isSiteAllowed, timeoutMs: 20 });
     expect(outcome).toMatchObject({ ok: false, reason: 'connect timed out' });
     expect(socket.destroy).toHaveBeenCalled();
   });

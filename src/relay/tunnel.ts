@@ -45,6 +45,8 @@ export function refusalMessage(reason: ConnectRefusal): string {
       return 'The relay connects to port 443 only.';
     case 'IPv6 not allowed':
       return 'The relay connects over IPv4 only.';
+    case 'site not allowed':
+      return 'The relay is set to reach Google and KAYAK only.';
     case 'lookup failed':
       return 'The relay could not look up that hostname.';
     case 'connect failed':

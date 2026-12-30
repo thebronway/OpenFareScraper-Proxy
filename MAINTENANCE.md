@@ -65,6 +65,15 @@ The relay port uses a self-signed ECDSA P-256 certificate, valid for 10 years. T
 - Pairing requests are limited to 10 per source address every 10 minutes, in the relay's memory, so a relay restart clears the count.
 - The relay logs `[Relay] Paired "<name>"` on success and `[Relay] Pairing refused from <address>: <reason>` otherwise.
 
+### Allowed Sites
+
+The **Allowed Sites** card under **Settings › Security** sets which sites paired instances can reach. The default, **Google & KAYAK Only**, uses the list in `src/config/flightSites.ts`. **Any Public Site** removes that limit. Local network addresses and ports other than 443 are refused with either choice.
+
+- A change applies to the next connection. Changing back to **Google & KAYAK Only** closes every open connection within 2 seconds.
+- Each refusal logs `[Relay]` with the instance name, the target and `site not allowed`, and is counted per day in the `blocked_domains` table for 30 days.
+- Ad, analytics, feedback and form autofill domains are expected there, such as `ad.doubleclick.net`, `www.googletagmanager.com` and `content-autofill.googleapis.com`. Searches work without them.
+- If Google or KAYAK searches start failing through the relay only, look for a new domain in the refusals and test with **Any Public Site** before adding it to the list.
+
 ## Core Scripts
 
 ### 1. Synchronize `package-lock.json`
@@ -144,8 +153,11 @@ npm 11 warns that the install scripts for `better-sqlite3` and `esbuild` are "no
 `.github/workflows/docker-publish.yml` runs on each `vX.Y.Z` tag:
 
 1. Typecheck, Vitest and a full build on Node 24.
-2. A smoke test for `amd64` and `arm64` (under QEMU): start the container, check `GET /api/health` reports the relay running, check the relay port refuses `CONNECT` with `501` over TLS and gives no answer over plain HTTP, and scan the logs for startup errors.
-3. Build `amd64` and `arm64` images and push them to Docker Hub as `thebronway/openfarescraper-proxy`, tagged with the version and `latest`.
+2. A smoke test for `amd64` and `arm64`, each on a native runner: start the container, check `GET /api/health` reports the relay running, check the relay port refuses `CONNECT` over TLS without a paired client certificate and gives no answer over plain HTTP, and scan the logs for startup errors.
+3. Build the `amd64` and `arm64` images on native runners and push each to Docker Hub by digest.
+4. Join them into one multi-arch image, `thebronway/openfarescraper-proxy`, tagged with the version and `latest`.
+
+Every job has a time limit of 15 to 30 minutes.
 
 A manual run (**Actions → Build & Publish Multi-Arch Docker Image → Run workflow**) builds without pushing unless **Push multi-arch image to Docker Hub** is ticked. Pushing needs the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` repository secrets.
 
@@ -178,7 +190,7 @@ curl -sS -m 5 http://127.0.0.1:4101/
 ```
 
 ### Probe Pairing
-`scripts/probe-pairing.sh` acts as OpenFareScraper. It pairs with a code, then checks that its certificate gets `501` (the relay forwards nothing yet) and that a connection without one is closed. It uses the host network, so `127.0.0.1:4111` reaches the development relay:
+`scripts/probe-pairing.sh` acts as OpenFareScraper. It pairs with a code, then checks that a plain request with its certificate gets `405` (the relay accepts only `CONNECT`) and that a connection without one is closed. It uses the host network, so `127.0.0.1:4111` reaches the development relay:
 
 ```bash
 ./scripts/probe-pairing.sh '<ofsp1:code>' --address 127.0.0.1:4111   # pair, then check
@@ -186,14 +198,28 @@ curl -sS -m 5 http://127.0.0.1:4101/
 ./scripts/probe-pairing.sh --hold --address 127.0.0.1:4111            # hold a paired connection until a revoke or re-pair closes it
 ```
 
-`--address` overrides the address in the code. The probe keeps its key and the paired relay in `.probe/`. Delete that folder to start as a new instance. A probe that is already paired gets `501` from `/pair`, so delete the folder before pairing it again. For a re-pair, delete only `.probe/identity.json`, so the probe pairs with a new certificate.
+`--address` overrides the address in the code. The probe keeps its key and the paired relay in `.probe/`. Delete that folder to start as a new instance. A probe that is already paired gets `405` from `/pair`, so delete the folder before pairing it again. For a re-pair, delete only `.probe/identity.json`, so the probe pairs with a new certificate.
+
+### Probe Relay Traffic
+`scripts/probe-relay.sh` uses the pairing saved by `probe-pairing.sh`. It loads `api.ipify.org` and `www.google.com` through the relay, then checks that `example.com`, local addresses, port 80 and plain HTTP are refused. The `example.com` check fails while the relay is set to **Any Public Site**. These are live requests from the relay's connection:
+
+```bash
+./scripts/probe-relay.sh --address 127.0.0.1:4111            # run the checks
+./scripts/probe-relay.sh --hold 3 --address 127.0.0.1:4111   # keep 3 tunnels open until the relay closes them
+```
+
+### Probe Browser Searches
+`scripts/probe-browser-bridge.sh` lets OpenFareScraper's browser probes search through the development relay, using the same pairing. It runs until Ctrl+C and prints each host the browser asks for. The bridge has no sign-in, so it publishes no port, and only containers on the `ofsp-probe` Docker network can reach it. The script's comments show the probe command to run in `openfarescraper/`.
+
+These are real searches from the relay's connection. KAYAK often shows an anti-bot challenge to a new browser profile, with or without the relay, so a challenge there does not mean the relay is at fault. Remove the network afterwards with `docker network rm ofsp-probe`.
 
 ### Probe Destination Rules
-`scripts/probe-destination.sh` checks a destination against the relay's rules and reports the address it resolved to, or why it was refused. The port defaults to 443. `--connect` also opens one TCP connection to the checked address and closes it, without sending a request:
+`scripts/probe-destination.sh` checks a destination against the relay's rules and reports the address it resolved to, or why it was refused. The port defaults to 443. It applies the **Google & KAYAK Only** list unless given `--any-site`, whatever the relay is set to. `--connect` also opens one TCP connection to the checked address and closes it, without sending a request:
 
 ```bash
 ./scripts/probe-destination.sh www.google.com             # Allowed www.google.com:443: would connect to ...
-./scripts/probe-destination.sh 192.168.1.1                # Refused 192.168.1.1:443: private network (192.168.1.1)
+./scripts/probe-destination.sh example.com                # Refused example.com:443: site not allowed
+./scripts/probe-destination.sh 192.168.1.1 --any-site     # Refused 192.168.1.1:443: private network (192.168.1.1)
 ./scripts/probe-destination.sh www.google.com --connect   # opens and closes one connection
 ```
 
@@ -222,4 +248,4 @@ docker logs -f openfarescraper-proxy 2>&1 | grep -E '\[(Entrypoint|Relay|AdminGa
 ## Data Notes
 
 - The database is `/app/data/openfarescraper-proxy.db` (override with `DATABASE_PATH`), in the `./data` volume (`./data-dev` for development).
-- It holds process heartbeats, the admin username and password hash, sessions (token hashes only), failed sign-in records, the last public IP lookup, admin page settings, the relay's TLS private key and certificate, the relay address, paired instances' client certificates (no keys) and the active pairing code's secret hash. Back up the data volume, and keep the backup private, since it holds the private key.
+- It holds process heartbeats, the admin username and password hash, sessions (token hashes only), failed sign-in records, the last public IP lookup, admin page settings, blocked domain counts, the relay's TLS private key and certificate, the relay address, paired instances' client certificates (no keys) and the active pairing code's secret hash. Back up the data volume, and keep the backup private, since it holds the private key.

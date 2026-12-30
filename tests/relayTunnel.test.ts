@@ -35,6 +35,7 @@ const ANSWERS: Record<string, string[]> = {
 
 function openDestination(authority: string) {
   return connectDestination(authority, {
+    isSiteAllowed: () => true,
     lookup: async (hostname) => {
       const answers = ANSWERS[hostname];
       if (!answers) throw new Error('ENOTFOUND');

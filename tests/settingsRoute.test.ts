@@ -46,11 +46,11 @@ describe('/api/settings', () => {
   it('saves and reads the time format for a signed-in session', async () => {
     const res = await post(JSON.stringify({ action: 'setTimeFormat', timeFormat: '24h' }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ settings: { timeFormat: '24h' } });
+    expect(await res.json()).toEqual({ settings: { timeFormat: '24h', siteAccess: 'flight_sites' } });
 
     const getRes = await GET(new NextRequest(`${ORIGIN}/api/settings`, { headers: { host: 'localhost:4100', cookie } }));
     expect(getRes.status).toBe(200);
-    expect(await getRes.json()).toEqual({ settings: { timeFormat: '24h' } });
+    expect(await getRes.json()).toEqual({ settings: { timeFormat: '24h', siteAccess: 'flight_sites' } });
   });
 
   it('refuses an invalid format', async () => {

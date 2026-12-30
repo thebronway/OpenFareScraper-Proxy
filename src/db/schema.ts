@@ -45,11 +45,12 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     last_attempt_at INTEGER NOT NULL,
     error TEXT
   )`,
-  // Single row (id = 1): admin page preferences. time_format is '12h' or '24h'.
+  // Single row (id = 1): admin page preferences and which sites the relay may reach.
   `CREATE TABLE IF NOT EXISTS admin_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     time_format TEXT NOT NULL DEFAULT '12h' CHECK (time_format IN ('12h', '24h')),
-    updated_at INTEGER NOT NULL
+    updated_at INTEGER NOT NULL,
+    site_access TEXT NOT NULL DEFAULT 'flight_sites' CHECK (site_access IN ('flight_sites', 'any_public'))
   )`,
   `INSERT OR IGNORE INTO admin_settings (id, time_format, updated_at) VALUES (1, '12h', 0)`,
   // Single row (id = 1): the relay port's TLS key and self-signed certificate, created on first start.
@@ -96,6 +97,14 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     open_tunnels INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   )`,
+  // Hostnames refused because they are not allowed sites, counted per day (YYYY-MM-DD in the container's TZ).
+  `CREATE TABLE IF NOT EXISTS blocked_domains (
+    day TEXT NOT NULL,
+    host TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    last_blocked_at INTEGER NOT NULL,
+    PRIMARY KEY (day, host)
+  )`,
 ];
 
 /**
@@ -107,4 +116,10 @@ export const ADDED_COLUMNS: readonly { table: string; column: string; definition
   { table: 'paired_instances', column: 'last_connected_at', definition: 'INTEGER' },
   // v0.1.6: the paired instance a re-pair code gives a new certificate, or NULL for a new instance
   { table: 'pairing_code', column: 'replaces_instance_id', definition: 'INTEGER' },
+  // v0.1.10: which sites the relay may reach
+  {
+    table: 'admin_settings',
+    column: 'site_access',
+    definition: "TEXT NOT NULL DEFAULT 'flight_sites' CHECK (site_access IN ('flight_sites', 'any_public'))",
+  },
 ];

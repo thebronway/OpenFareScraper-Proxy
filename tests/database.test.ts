@@ -64,12 +64,16 @@ describe('columns added after release', () => {
         relay_fingerprint TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
         failed_attempts INTEGER NOT NULL DEFAULT 0, used_at INTEGER)`);
       old.exec(`INSERT INTO paired_instances (name, cert_pem, fingerprint, paired_at, expires_at) VALUES ('Prod', 'c', 'F', 1, 2)`);
+      old.exec(`CREATE TABLE admin_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1), time_format TEXT NOT NULL DEFAULT '12h', updated_at INTEGER NOT NULL)`);
+      old.exec(`INSERT INTO admin_settings (id, time_format, updated_at) VALUES (1, '24h', 1)`);
       old.close();
 
       db = openDatabase(file);
       expect(columnsOf(db, 'paired_instances')).toContain('last_connected_at');
       expect(columnsOf(db, 'pairing_code')).toContain('replaces_instance_id');
       expect(db.prepare('SELECT name, last_connected_at FROM paired_instances').all()).toEqual([{ name: 'Prod', last_connected_at: null }]);
+      expect(db.prepare('SELECT time_format, site_access FROM admin_settings').all()).toEqual([{ time_format: '24h', site_access: 'flight_sites' }]);
       // A second process opening the same file finds nothing to add
       expect(() => openDatabase(file).close()).not.toThrow();
     } finally {

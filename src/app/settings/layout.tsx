@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import SettingsForm from '@/components/settings/SettingsForm';
 import Footer from '@/components/shell/Footer';
 import Navbar from '@/components/shell/Navbar';
-import { getTimeFormat } from '@/db/adminSettings';
+import { getSiteAccess, getTimeFormat } from '@/db/adminSettings';
 import { getDb } from '@/db/index';
 import { requirePageSession } from '@/services/auth/serverSession';
 import { getStatusReport } from '@/services/status/statusReport';
@@ -24,6 +24,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
           version={report.version}
           timezone={Intl.DateTimeFormat().resolvedOptions().timeZone}
           initialTimeFormat={getTimeFormat(db)}
+          initialSiteAccess={getSiteAccess(db)}
           initialCertificate={report.certificate}
           username={session.username}
         />

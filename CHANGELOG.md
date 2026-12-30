@@ -1,9 +1,20 @@
 # OpenFareScraper-Proxy Changelog
 
-*Last updated: 2026-12-21*  
-*Current Version: v0.1.9*
+*Last updated: 2026-12-30*  
+*Current Version: v0.1.10*
 
 ## Changelog
+
+### Release v0.1.10
+- The relay now reaches only Google and KAYAK by default: `google.com`, `gstatic.com`, `kayak.com`, `r9cdn.net` and `forter.com` (the anti-fraud service KAYAK's pages load) with their subdomains, 186 Google and 45 KAYAK country domains with theirs, and exactly `fonts.googleapis.com` and `api.ipify.org`. Any other site gets `403` before its hostname is looked up, and so does a bare IP address.
+- Added an **Allowed Sites** card under **Settings › Security**, with **Google & KAYAK Only** and **Any Public Site**, and the list of allowed domains. Choosing **Any Public Site** asks for confirmation. A change applies to the next connection, and changing back closes every open connection within 2 seconds. Local network addresses and ports other than 443 are refused with either choice.
+- An existing relay changes to **Google & KAYAK Only** when it is updated. If the relay cannot read the setting, it uses the same default.
+- The relay counts blocked domains per day in the new `blocked_domains` table, up to 500 a day, and keeps them for 30 days. The admin page does not show them yet. v0.1.12 adds that.
+- Tuned the list on the development instance with live OpenFareScraper searches. A Google Flights search returned the same number of flights with and without the relay, and a KAYAK search through the relay returned 30 flights. Ad, analytics, feedback and form autofill domains that the pages also ask for stay blocked.
+- `POST /api/settings` adds the `setSiteAccess` action (`siteAccess`: `flight_sites` or `any_public`), and the settings now include `siteAccess`. Added the `admin_settings.site_access` column, which is added on start to a database made by an earlier version.
+- The publish workflow builds and smoke-tests `arm64` on native `ubuntu-24.04-arm` runners instead of under QEMU. Each architecture is pushed by digest, then joined into one image under the release tags. Every job has a time limit of 15 to 30 minutes.
+- `scripts/probe-relay.sh` checks that `example.com` is refused, and `probe-destination.sh` applies the default list unless given `--any-site`. Added `scripts/probe-browser-bridge.sh`, which lets OpenFareScraper's browser probes search through the development relay.
+- Added unit tests for the allowed list and lookalike domains, the setting and its default, blocked domain counts and their limits, closing connections when changing back, the new action and column, and the refusal message.
 
 ### Release v0.1.9
 - The relay forwards traffic. A paired connection may send one `CONNECT host:443` request, which the destination rules from v0.1.7 check: the hostname is looked up at the relay, IPv4 only, and the relay connects to the checked address. It answers `200 Connection Established` and copies bytes both ways, including any sent straight after the request. When either side closes or errors, both are closed.

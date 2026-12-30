@@ -1,7 +1,7 @@
 # OpenFareScraper-Proxy Roadmap
 
-*Last updated: 2026-12-28*  
-*Current Version: v0.1.9*
+*Last updated: 2026-12-30*  
+*Current Version: v0.1.10*
 
 ## Overview
 OpenFareScraper-Proxy is a small relay container that runs at another site, so OpenFareScraper's searches can use that site's internet connection. The browser stays in OpenFareScraper, and only its traffic passes through the relay. This document tracks the releases needed to build it. Each release is kept small, so it can be tested on its own before the next one starts.
@@ -9,19 +9,6 @@ OpenFareScraper-Proxy is a small relay container that runs at another site, so O
 OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later release adds the reverse direction, where the relay connects to OpenFareScraper.
 
 ## Release Roadmap
-
-### Release v0.1.10: Allowed Sites
-- **The Relay Should Carry Flight Searches Only**
-  - *Problem:* A relay that reaches any public site gives the host less assurance, and could be misused if an OpenFareScraper instance were ever compromised.
-  - *Proposed Solution:*
-    1. Allow only Google and KAYAK domain families, their asset domains and `api.ipify.org` by default.
-    2. Let the host switch to allowing any public site.
-    3. Record blocked domains, and tune the list on the development instance until Google and KAYAK pages load as they do without the relay.
-- **Docker Hub Builds Can Hang on arm64**
-  - *Problem:* The arm64 image is built under QEMU emulation on an x86 runner, with no job timeouts. FlightSentry v1.1.14's publish hung this way and was cancelled at GitHub's 6-hour limit.
-  - *Proposed Solution:*
-    1. Build arm64 on native `ubuntu-24.04-arm` runners instead of QEMU, as FlightSentry v1.1.15 does.
-    2. Add `timeout-minutes` to every job, so a stuck build fails in minutes instead of hours.
 
 ### Release v0.1.11: Pause & Limits
 - **The Host's Connection Needs Protecting**
@@ -49,7 +36,7 @@ OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later r
 
 ### Release v0.2.0: Ready for OpenFareScraper
 - **OpenFareScraper Needs a Stable Relay to Build Against**
-  - *Problem:* OpenFareScraper v0.7.17 needs a fixed pairing format and a way to read the relay's status.
+  - *Problem:* OpenFareScraper v0.7.19 needs a fixed pairing format and a way to read the relay's status.
   - *Proposed Solution:*
     1. Freeze the pairing code format and the protocol version.
     2. Add an authenticated status endpoint for paired instances that reports version, protocol version, public IP address, pause state and limits.

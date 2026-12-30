@@ -1,6 +1,6 @@
 /**
  * Acts as OpenFareScraper's browser traffic against a relay the probe has paired with: loads pages through the
- * relay and checks that refused destinations and plain HTTP are refused. Run it through scripts/probe-relay.sh,
+ * relay and checks that sites off the allowed list, refused destinations and plain HTTP are refused. Run it through scripts/probe-relay.sh,
  * after pairing with scripts/probe-pairing.sh.
  *
  *   relayProbe.ts [--address host:port]               run the checks
@@ -14,6 +14,8 @@ import { identity, readJson, RELAY_FILE, splitAddress, type Identity, type Relay
 const TIMEOUT_MS = 20_000;
 const IP_HOST = 'api.ipify.org';
 const PAGE_HOST = 'www.google.com';
+/** Not an allowed site, so this check fails while the relay is set to any public site. */
+const BLOCKED_HOST = 'example.com';
 
 interface Answer {
   /** The relay's status line, or a note when it closed without answering. */
@@ -163,6 +165,7 @@ async function main(): Promise<void> {
   );
 
   const refusals: [string, string, string][] = [
+    ['CONNECT to a site that is not allowed', connectRequest(`${BLOCKED_HOST}:443`), '403'],
     ['CONNECT to a loopback address', connectRequest('127.0.0.1:443'), '403'],
     ['CONNECT to a private address', connectRequest('192.168.1.1:443'), '403'],
     ['CONNECT to port 80', connectRequest(`${IP_HOST}:80`), '403'],
