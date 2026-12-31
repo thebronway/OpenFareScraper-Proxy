@@ -10,6 +10,7 @@ import {
   rejectRawSocket,
   TunnelCounts,
   type OpenDestination,
+  type TunnelActivity,
 } from './tunnel';
 
 export const PAIRING_PATH = '/pair';
@@ -55,6 +56,8 @@ export interface RelayAccess {
 export interface RelayServerOptions {
   /** Applies the destination rules and opens the connection. Defaults to connectDestination(). */
   openDestination?: OpenDestination;
+  /** Records what each instance reaches and what is refused. */
+  activity?: TunnelActivity;
   maxTunnelsPerInstance?: number;
   connectRequestTimeoutMs?: number;
   tunnelIdleTimeoutMs?: number;
@@ -265,6 +268,7 @@ export function createRelayServer(credentials: RelayCredentials, access: RelayAc
       fingerprint,
       counts,
       open: options.openDestination,
+      activity: options.activity,
       idleTimeoutMs: options.tunnelIdleTimeoutMs,
       describe: describe(fingerprint),
     });

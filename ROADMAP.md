@@ -1,7 +1,7 @@
 # OpenFareScraper-Proxy Roadmap
 
 *Last updated: 2026-12-30*  
-*Current Version: v0.1.11*
+*Current Version: v0.1.12*
 
 ## Overview
 OpenFareScraper-Proxy is a small relay container that runs at another site, so OpenFareScraper's searches can use that site's internet connection. The browser stays in OpenFareScraper, and only its traffic passes through the relay. This document tracks the releases needed to build it. Each release is kept small, so it can be tested on its own before the next one starts.
@@ -9,19 +9,6 @@ OpenFareScraper-Proxy is a small relay container that runs at another site, so O
 OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later release adds the reverse direction, where the relay connects to OpenFareScraper.
 
 ## Release Roadmap
-
-### Release v0.1.12: Recent Activity
-- **Some Google Searches Return No Flights Through the Relay**
-  - *Problem:* On 2026-12-30, a BOS–LAX Google Flights search through the relay returned no flights twice, after 34 seconds each time. The same search without the relay returned 17 flights in 5 seconds, and JFK–LHR worked through the relay. The relay did not damage test downloads or refuse a site the search needs. Google added `sei` and `sgst` parameters to the page address on the latest failed search.
-  - *Proposed Solution:*
-    1. Find the cause by comparing the same searches with and without the relay, and with v0.1.10, spaced out with random waits.
-    2. Fix it in the relay, or in OpenFareScraper if the cause is how its browser behaves behind a proxy, before OpenFareScraper v0.7.19 relies on the relay.
-- **The Host Cannot See What Was Used**
-  - *Problem:* The host has no record of how the relay is being used.
-  - *Proposed Solution:*
-    1. Show counts per paired instance and the domains reached, without full URLs.
-    2. Show refused connections and the reason, including blocked domains.
-    3. Keep 30 days of history and delete older entries automatically.
 
 ### Release v0.1.13: Update Checks & Announcements
 - **Hosts Do Not Follow GitHub**
@@ -34,7 +21,7 @@ OpenFareScraper connects to the relay, over a VPN or a forwarded port. A later r
 
 ### Release v0.2.0: Ready for OpenFareScraper
 - **OpenFareScraper Needs a Stable Relay to Build Against**
-  - *Problem:* OpenFareScraper v0.7.19 needs a fixed pairing format and a way to read the relay's status.
+  - *Problem:* OpenFareScraper v0.7.20 needs a fixed pairing format and a way to read the relay's status.
   - *Proposed Solution:*
     1. Freeze the pairing code format and the protocol version.
     2. Add an authenticated status endpoint for paired instances that reports version, protocol version, public IP address, pause state and limits.

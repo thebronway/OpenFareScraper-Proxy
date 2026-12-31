@@ -4,11 +4,12 @@ import type { ComponentType } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Settings } from 'lucide-react';
+import { Activity, LayoutDashboard, Settings } from 'lucide-react';
 import SignOutButton from './SignOutButton';
 
 const NAV_LINKS: { href: string; section: string; label: string; Icon: ComponentType<{ className?: string }> }[] = [
   { href: '/dashboard', section: '/dashboard', label: 'Dashboard', Icon: LayoutDashboard },
+  { href: '/activity', section: '/activity', label: 'Activity', Icon: Activity },
   { href: '/settings/general', section: '/settings', label: 'Settings', Icon: Settings },
 ];
 

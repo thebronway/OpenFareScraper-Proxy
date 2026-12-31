@@ -257,6 +257,20 @@ describe('relay tunnels', () => {
     expect(status(await connect('echo.test:443'))).toBe('200');
   });
 
+  it('reports each opened and refused connection to the activity recorder', async () => {
+    const opened: string[][] = [];
+    const refused: string[] = [];
+    const activity = { opened: (fingerprint: string, host: string) => void opened.push([fingerprint, host]), refused: (reason: string) => void refused.push(reason) };
+    await startRelay({ activity, maxTunnelsPerInstance: 1 });
+    await connect('local.test:443');
+    await connect('refused.test:443');
+    await eventually(() => openTunnelCounts(relay).size === 0);
+    await connect('ECHO.test:443');
+    await connect('echo.test:443');
+    expect(opened).toEqual([[client.fingerprint, 'echo.test']]);
+    expect(refused).toEqual(['loopback', 'connect failed', 'too many open tunnels']);
+  });
+
   it('counts open tunnels per fingerprint, including refused ones only while they are open', async () => {
     await startRelay();
     const a = await connect('echo.test:443');

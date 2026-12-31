@@ -1,9 +1,18 @@
 # OpenFareScraper-Proxy Changelog
 
 *Last updated: 2026-12-30*  
-*Current Version: v0.1.11*
+*Current Version: v0.1.12*
 
 ## Changelog
+
+### Release v0.1.12
+- Added an **Activity** page at `/activity`, with a navbar link, showing today, the last 7 days or the last 30 days: total connections, data and refusals, use per paired instance, domains reached, refused connections by reason, and blocked domains. The domain cards list the top 50. A revoked instance stays listed as **no longer paired**.
+- The relay records connections and data per day for each paired instance and each domain, and counts refused connections by reason. Domains are stored as hostnames only, up to 500 a day. The relay saves the counts every 2 seconds, and a re-paired instance keeps its history.
+- Instances, domains reached and refusals are recorded from this version on. The totals and blocked domains include days recorded by earlier versions.
+- History older than 30 days is deleted when the relay starts and once a day, even when the relay is not used. This includes the daily totals and blocked domains, which were cleaned up only when something new was recorded.
+- Added the `instance_usage`, `reached_domains` and `refused_connections` tables, which are added on start to a database made by an earlier version.
+- Looked into Google Flights searches that returned no flights through the relay on 2026-12-30. The relay does not appear to be the cause, and it was not changed for this. In six spaced-out BOS–LAX searches, both through the relay and both direct ones returned 14 flights, and one of two through a plain proxy returned none. That page loaded completely, but Google's page reported an internal error (`status 13`). OpenFareScraper's logs show the same symptoms on direct connections, and its v0.7.19 is planned to retry sooner.
+- Added unit tests for recording, midnight, re-paired and revoked instances, failed writes, the daily domain cap, deleting old history, the ranges, the reason labels and returning to the page after sign-in.
 
 ### Release v0.1.11
 - Added **Pause Relay** and **Resume Relay** to the Relay Status card. While paused, new connections get `503` and open ones are closed within 2 seconds. The relay stays paused after a restart, and pairing still works.

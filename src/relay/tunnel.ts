@@ -113,10 +113,17 @@ export class TunnelCounts {
   }
 }
 
+/** Told about each CONNECT, to record activity for the host. Must not throw. */
+export interface TunnelActivity {
+  opened(fingerprint: string, host: string, socket: net.Socket): void;
+  refused(reason: ConnectRefusal | HostRefusal['reason'] | 'too many open tunnels'): void;
+}
+
 export interface TunnelOptions {
   fingerprint: string;
   counts: TunnelCounts;
   open?: OpenDestination;
+  activity?: TunnelActivity;
   idleTimeoutMs?: number;
   /** Names the instance in log lines. */
   describe?: () => string;
@@ -143,6 +150,7 @@ export function openTunnel(req: http.IncomingMessage, client: net.Socket, head: 
 
   if (!counts.tryAcquire(fingerprint)) {
     console.warn(`[Relay] Refused CONNECT to ${loggable(target)} from ${describe()}: too many open tunnels`);
+    options.activity?.refused('too many open tunnels');
     rejectRawSocket(client, STATUS_LINES[429], `This instance already has ${counts.limit} open tunnels.`);
     return;
   }
@@ -156,6 +164,8 @@ export function openTunnel(req: http.IncomingMessage, client: net.Socket, head: 
 
   (options.open ?? connectDestination)(target)
     .then((outcome) => {
+      if (outcome.ok) options.activity?.opened(fingerprint, outcome.host, outcome.socket);
+      else options.activity?.refused(outcome.reason);
       if (client.destroyed) {
         if (outcome.ok) outcome.socket.destroy();
         return;
@@ -187,6 +197,7 @@ export function openTunnel(req: http.IncomingMessage, client: net.Socket, head: 
     })
     .catch((error: unknown) => {
       console.error(`[Relay] CONNECT to ${loggable(target)} from ${describe()} failed:`, error);
+      options.activity?.refused('connect failed');
       if (!client.destroyed) rejectRawSocket(client, STATUS_LINES[502], refusalMessage('connect failed'));
     });
 }

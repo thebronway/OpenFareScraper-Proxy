@@ -114,6 +114,30 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     connections INTEGER NOT NULL,
     bytes INTEGER NOT NULL
   )`,
+  // The same per paired instance. The name is kept so an instance's history can still be read after it is revoked.
+  `CREATE TABLE IF NOT EXISTS instance_usage (
+    day TEXT NOT NULL,
+    instance_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    connections INTEGER NOT NULL,
+    bytes INTEGER NOT NULL,
+    PRIMARY KEY (day, instance_id)
+  )`,
+  // The same per hostname reached, never a full URL.
+  `CREATE TABLE IF NOT EXISTS reached_domains (
+    day TEXT NOT NULL,
+    host TEXT NOT NULL,
+    connections INTEGER NOT NULL,
+    bytes INTEGER NOT NULL,
+    PRIMARY KEY (day, host)
+  )`,
+  // CONNECT requests refused per day, by reason. blocked_domains has the hostnames that are not allowed sites.
+  `CREATE TABLE IF NOT EXISTS refused_connections (
+    day TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    PRIMARY KEY (day, reason)
+  )`,
 ];
 
 /**

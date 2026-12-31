@@ -1,12 +1,12 @@
 # OpenFareScraper-Proxy
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Version](https://img.shields.io/badge/version-v0.1.11-green.svg)
+![Version](https://img.shields.io/badge/version-v0.1.12-green.svg)
 
 ### A small self-hosted relay that lets [OpenFareScraper](https://github.com/thebronway/OpenFareScraper) search through another site's internet connection.
 Built with Next.js, SQLite, Node.js 24, and Docker.
 
-**Status:** In development. The admin page, reachable from the local network only, has a dashboard with the relay's status, public IP address, open connections, usage today and paired instances, and a settings page with the version, timezone, daily limits, allowed sites, relay certificate and admin username and password. The relay port is encrypted, and the relay trusts only OpenFareScraper instances paired with a pairing code. The admin page lists them with when each last connected, and can revoke or re-pair each one. The relay forwards HTTPS traffic for paired instances to Google and KAYAK, or to any public site if the host allows it. The host can pause the relay, and set daily limits on connections and data. OpenFareScraper's side of pairing and relaying arrives in OpenFareScraper v0.7.19.
+**Status:** In development. The admin page, reachable from the local network only, has a dashboard with the relay's status, public IP address, open connections, usage today and paired instances, an activity page with 30 days of history, and a settings page with the version, timezone, daily limits, allowed sites, relay certificate and admin username and password. The relay port is encrypted, and the relay trusts only OpenFareScraper instances paired with a pairing code. The admin page lists them with when each last connected, and can revoke or re-pair each one. The relay forwards HTTPS traffic for paired instances to Google and KAYAK, or to any public site if the host allows it. The host can pause the relay, and set daily limits on connections and data. OpenFareScraper's side of pairing and relaying arrives in OpenFareScraper v0.7.20.
 
 OpenFareScraper-Proxy runs at another site, such as a friend's or family member's home. OpenFareScraper's browser stays where it is, and only its traffic passes through the relay, so searches use that site's public IP address.
 

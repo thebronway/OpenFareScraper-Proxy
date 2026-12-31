@@ -2,7 +2,7 @@
 export const DEFAULT_SIGNED_IN_PATH = '/dashboard';
 
 /** The signed-in pages a `next` value may point to, each with any path below it. */
-const SIGNED_IN_PAGES = ['/dashboard', '/settings'];
+const SIGNED_IN_PAGES = ['/dashboard', '/activity', '/settings'];
 
 const UNSAFE_CHARACTERS = /[\\\u0000-\u001f\u007f]/;
 

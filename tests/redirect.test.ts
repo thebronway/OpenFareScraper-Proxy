@@ -4,6 +4,7 @@ import { loginPath, sanitizeRedirectPath } from '@/utils/redirect';
 describe('sanitizeRedirectPath', () => {
   it('keeps the signed-in pages and the paths below them', () => {
     expect(sanitizeRedirectPath('/dashboard')).toBe('/dashboard');
+    expect(sanitizeRedirectPath('/activity?range=7d')).toBe('/activity?range=7d');
     expect(sanitizeRedirectPath('/settings')).toBe('/settings');
     expect(sanitizeRedirectPath('/settings/security')).toBe('/settings/security');
     expect(sanitizeRedirectPath('/settings/general?x=1#top')).toBe('/settings/general?x=1#top');

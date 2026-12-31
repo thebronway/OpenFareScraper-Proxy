@@ -70,7 +70,7 @@ The relay port uses a self-signed ECDSA P-256 certificate, valid for 10 years. T
 The **Allowed Sites** card under **Settings › Security** sets which sites paired instances can reach. The default, **Google & KAYAK Only**, uses the list in `src/config/flightSites.ts`. **Any Public Site** removes that limit. Local network addresses and ports other than 443 are refused with either choice.
 
 - A change applies to the next connection. Changing back to **Google & KAYAK Only** closes every open connection within 2 seconds.
-- Each refusal logs `[Relay]` with the instance name, the target and `site not allowed`, and is counted per day in the `blocked_domains` table for 30 days.
+- Each refusal logs `[Relay]` with the instance name, the target and `site not allowed`, and is counted per day in the `blocked_domains` table for 30 days. The **Activity** page lists them under **Blocked Domains**.
 - Ad, analytics, feedback and form autofill domains are expected there, such as `ad.doubleclick.net`, `www.googletagmanager.com` and `content-autofill.googleapis.com`. Searches work without them.
 - If Google or KAYAK searches start failing through the relay only, look for a new domain in the refusals and test with **Any Public Site** before adding it to the list.
 
@@ -84,6 +84,15 @@ The **Allowed Sites** card under **Settings › Security** sets which sites pair
 - Data is in decimal MB and counts each relayed byte twice, because it crosses the host's connection once to or from the site and once to or from OpenFareScraper. TLS and network overhead are not counted, so an internet provider's figure is slightly higher.
 - The relay saves usage every 2 seconds to the `daily_usage` table, which keeps 30 days.
 - The relay logs `[Relay] Not relaying: <reason>` when it stops, `[Relay] Relaying again.` when it resumes, and the reason for each refused connection.
+
+### Activity History
+
+The **Activity** page shows today, the last 7 days or the last 30 days. The relay saves these counts every 2 seconds, per day in the container's `TZ`:
+
+- `instance_usage`: connections and data for each paired instance. A re-pair keeps the instance's history, and a revoked instance stays listed until its history expires.
+- `reached_domains`: connections and data for each hostname, up to 500 hostnames a day. Full URLs are never recorded, and the relay cannot see them.
+- `refused_connections`: refused `CONNECT` requests by reason.
+- Days older than 30 are deleted when the relay starts and once a day, including from `daily_usage` and `blocked_domains`.
 
 ## Core Scripts
 
@@ -259,4 +268,4 @@ docker logs -f openfarescraper-proxy 2>&1 | grep -E '\[(Entrypoint|Relay|AdminGa
 ## Data Notes
 
 - The database is `/app/data/openfarescraper-proxy.db` (override with `DATABASE_PATH`), in the `./data` volume (`./data-dev` for development).
-- It holds process heartbeats, the admin username and password hash, sessions (token hashes only), failed sign-in records, the last public IP lookup, admin page settings, blocked domain counts, the relay's TLS private key and certificate, the relay address, paired instances' client certificates (no keys) and the active pairing code's secret hash. Back up the data volume, and keep the backup private, since it holds the private key.
+- It holds process heartbeats, the admin username and password hash, sessions (token hashes only), failed sign-in records, the last public IP lookup, admin page settings, daily usage per instance and per domain, refused connection and blocked domain counts, the relay's TLS private key and certificate, the relay address, paired instances' client certificates (no keys) and the active pairing code's secret hash. Back up the data volume, and keep the backup private, since it holds the private key.

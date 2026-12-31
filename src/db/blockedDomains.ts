@@ -17,11 +17,21 @@ export function localDay(time: number): string {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
 }
 
+/** The first day of a period of this many days, counting today as one of them. */
+export function firstDay(now: number, days: number): string {
+  const first = new Date(now);
+  first.setDate(first.getDate() - (days - 1));
+  return localDay(first.getTime());
+}
+
+/** The first day still kept. */
+export function oldestKeptDay(now: number): string {
+  return firstDay(now, BLOCKED_DOMAINS_KEEP_DAYS);
+}
+
 /** Adds these counts to today's, by hostname, and deletes days older than BLOCKED_DOMAINS_KEEP_DAYS. */
 export function addBlockedDomains(db: Db, counts: ReadonlyMap<string, number>, now: number): void {
   const day = localDay(now);
-  const oldest = new Date(now);
-  oldest.setDate(oldest.getDate() - (BLOCKED_DOMAINS_KEEP_DAYS - 1));
   const update = db.prepare('UPDATE blocked_domains SET count = count + ?, last_blocked_at = ? WHERE day = ? AND host = ?');
   const insert = db.prepare(
     `INSERT INTO blocked_domains (day, host, count, last_blocked_at)
@@ -31,7 +41,7 @@ export function addBlockedDomains(db: Db, counts: ReadonlyMap<string, number>, n
     for (const [host, count] of counts) {
       if (update.run(count, now, day, host).changes === 0) insert.run(day, host, count, now, day, MAX_BLOCKED_HOSTS_PER_DAY);
     }
-    db.prepare('DELETE FROM blocked_domains WHERE day < ?').run(localDay(oldest.getTime()));
+    db.prepare('DELETE FROM blocked_domains WHERE day < ?').run(oldestKeptDay(now));
   }).immediate();
 }
 

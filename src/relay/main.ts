@@ -6,6 +6,7 @@ import { HEARTBEAT_INTERVAL_MS, RELAY_PROCESS_NAME } from '@/services/health';
 import { PUBLIC_IP_REFRESH_INTERVAL_MS, refreshPublicIp } from '@/services/status/publicIpRefresh';
 import { ensureRelayCertificate } from '@/services/tls/relayCertificate';
 import { APP_VERSION } from '@/version';
+import { ActivityRecorder } from './activityRecorder';
 import {
   currentSecureContextState,
   reloadSecureContextIfChanged,
@@ -24,6 +25,7 @@ const startedAt = Date.now();
 const db = getDb();
 const siteRules = new SiteRules(db);
 const usageGuard = new UsageGuard(db, siteRules.open);
+const activity = new ActivityRecorder(db);
 
 function beat(): void {
   try {
@@ -44,6 +46,14 @@ function flushBlockedDomains(): void {
     siteRules.flush();
   } catch (error) {
     console.error('[Relay] Failed to record blocked domains:', error);
+  }
+}
+
+function flushActivity(): void {
+  try {
+    activity.flush();
+  } catch (error) {
+    console.error('[Relay] Failed to record activity:', error);
   }
 }
 
@@ -74,7 +84,7 @@ async function start(): Promise<void> {
     }
   };
   const access = createRelayAccess(db, { onPaired: reload });
-  const relay = createRelayServer(certificate, access, { openDestination: usageGuard.open });
+  const relay = createRelayServer(certificate, access, { openDestination: usageGuard.open, activity });
   server = relay;
   const publishCounts = createConnectionCountsPublisher(db, () => openTunnelCounts(relay));
   const publish = (): void => {
@@ -116,6 +126,7 @@ async function start(): Promise<void> {
       reload();
       applySiteRules();
       applyUsage();
+      flushActivity();
       publish();
     }, TRUST_RELOAD_INTERVAL_MS);
     refreshIp();
@@ -140,6 +151,7 @@ function shutdown(signal: string): void {
     clearInterval(publicIpTimer);
   }
   flushBlockedDomains();
+  flushActivity();
   try {
     usageGuard.save();
   } catch (error) {
