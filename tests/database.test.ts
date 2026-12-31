@@ -77,6 +77,7 @@ describe('columns added after release', () => {
       expect(db.prepare('SELECT paused, daily_connection_limit, daily_data_limit_mb FROM admin_settings').all()).toEqual([
         { paused: 0, daily_connection_limit: null, daily_data_limit_mb: null },
       ]);
+      expect(db.prepare('SELECT update_checks FROM admin_settings').all()).toEqual([{ update_checks: 1 }]);
       // A second process opening the same file finds nothing to add
       expect(() => openDatabase(file).close()).not.toThrow();
     } finally {

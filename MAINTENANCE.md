@@ -94,6 +94,17 @@ The **Activity** page shows today, the last 7 days or the last 30 days. The rela
 - `refused_connections`: refused `CONNECT` requests by reason.
 - Days older than 30 are deleted when the relay starts and once a day, including from `daily_usage` and `blocked_domains`.
 
+### Update Checks & Announcements
+
+The relay reads `package.json` and `.github/announcements.json` from the GitHub `main` branch every 24 hours, or an hour after a failed check. The setting and **Check Now** are under **Settings › General**. A failed check logs `[Relay] Update check failed`, and the card shows the reason.
+
+- Relays see a new version as soon as `main` has it, which is before its Docker image has finished building.
+- To publish an announcement, add an entry with `"active": true` and a new `id` to `.github/announcements.json` and push it to `main`. No release is needed. A dismissed `id` stays dismissed.
+- `maxVersion` limits an entry to that version and older ones, and `expiresAt` ends it at a date.
+- `"security": true` with a `maxVersion` makes a notice that cannot be dismissed. Set `maxVersion` to the last affected version, so that it disappears after updating. Without a `maxVersion` it can be dismissed like any other.
+- `message` supports `**bold**`, `*italic*`, `` `code` `` and `[links](https://example.com)`.
+- The whole file is refused if any entry is not valid, and relays keep the last valid one. `tests/announcements.test.ts` checks the file, so run the tests before pushing it.
+
 ## Core Scripts
 
 ### 1. Synchronize `package-lock.json`
@@ -268,4 +279,4 @@ docker logs -f openfarescraper-proxy 2>&1 | grep -E '\[(Entrypoint|Relay|AdminGa
 ## Data Notes
 
 - The database is `/app/data/openfarescraper-proxy.db` (override with `DATABASE_PATH`), in the `./data` volume (`./data-dev` for development).
-- It holds process heartbeats, the admin username and password hash, sessions (token hashes only), failed sign-in records, the last public IP lookup, admin page settings, daily usage per instance and per domain, refused connection and blocked domain counts, the relay's TLS private key and certificate, the relay address, paired instances' client certificates (no keys) and the active pairing code's secret hash. Back up the data volume, and keep the backup private, since it holds the private key.
+- It holds process heartbeats, the admin username and password hash, sessions (token hashes only), failed sign-in records, the last public IP lookup, the last update check and dismissed announcements, admin page settings, daily usage per instance and per domain, refused connection and blocked domain counts, the relay's TLS private key and certificate, the relay address, paired instances' client certificates (no keys) and the active pairing code's secret hash. Back up the data volume, and keep the backup private, since it holds the private key.

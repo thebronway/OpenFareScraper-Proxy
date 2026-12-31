@@ -1,0 +1,31 @@
+[
+  {
+    "id": "example-security-notice",
+    "active": false,
+    "severity": "warning",
+    "security": true,
+    "title": "Security Fix: Update OpenFareScraper-Proxy",
+    "message": "This version has a security problem that is fixed in a later release. Run `docker compose pull && docker compose up -d` to update.",
+    "linkUrl": "https://github.com/thebronway/OpenFareScraper-Proxy/blob/main/CHANGELOG.md",
+    "linkText": "Release Notes",
+    "maxVersion": "0.1.12"
+  },
+  {
+    "id": "example-warning",
+    "active": false,
+    "severity": "warning",
+    "title": "Example Warning",
+    "message": "A warning for versions up to `maxVersion`, shown until `expiresAt`. Supports **bold**, *italic*, `code` and [links](https://github.com/thebronway/OpenFareScraper-Proxy).",
+    "maxVersion": "0.1.12",
+    "expiresAt": "2027-06-01T00:00:00Z"
+  },
+  {
+    "id": "example-info",
+    "active": false,
+    "severity": "info",
+    "title": "Example Announcement",
+    "message": "Shown on every version until it is dismissed.",
+    "linkUrl": "https://github.com/thebronway/OpenFareScraper-Proxy/blob/main/ROADMAP.md",
+    "linkText": "Roadmap"
+  }
+]

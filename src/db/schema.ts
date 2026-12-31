@@ -45,7 +45,7 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     last_attempt_at INTEGER NOT NULL,
     error TEXT
   )`,
-  // Single row (id = 1): admin page preferences, which sites the relay may reach, the pause switch and the daily limits (NULL for none).
+  // Single row (id = 1): admin page preferences, which sites the relay may reach, the pause switch, the daily limits (NULL for none) and the update check.
   `CREATE TABLE IF NOT EXISTS admin_settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     time_format TEXT NOT NULL DEFAULT '12h' CHECK (time_format IN ('12h', '24h')),
@@ -53,7 +53,8 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     site_access TEXT NOT NULL DEFAULT 'flight_sites' CHECK (site_access IN ('flight_sites', 'any_public')),
     paused INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),
     daily_connection_limit INTEGER CHECK (daily_connection_limit > 0),
-    daily_data_limit_mb INTEGER CHECK (daily_data_limit_mb > 0)
+    daily_data_limit_mb INTEGER CHECK (daily_data_limit_mb > 0),
+    update_checks INTEGER NOT NULL DEFAULT 1 CHECK (update_checks IN (0, 1))
   )`,
   `INSERT OR IGNORE INTO admin_settings (id, time_format, updated_at) VALUES (1, '12h', 0)`,
   // Single row (id = 1): the relay port's TLS key and self-signed certificate, created on first start.
@@ -138,6 +139,18 @@ export const SCHEMA_STATEMENTS: readonly string[] = [
     count INTEGER NOT NULL,
     PRIMARY KEY (day, reason)
   )`,
+  // Single row (id = 1): the last update check on GitHub, and what has been dismissed. dismissed_until is NULL for forever.
+  `CREATE TABLE IF NOT EXISTS update_check (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    latest_version TEXT,
+    announcements_json TEXT NOT NULL DEFAULT '[]',
+    checked_at INTEGER,
+    last_attempt_at INTEGER,
+    error TEXT,
+    dismissed_version TEXT,
+    dismissed_until INTEGER,
+    dismissed_announcements_json TEXT NOT NULL DEFAULT '[]'
+  )`,
 ];
 
 /**
@@ -159,4 +172,6 @@ export const ADDED_COLUMNS: readonly { table: string; column: string; definition
   { table: 'admin_settings', column: 'paused', definition: 'INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1))' },
   { table: 'admin_settings', column: 'daily_connection_limit', definition: 'INTEGER CHECK (daily_connection_limit > 0)' },
   { table: 'admin_settings', column: 'daily_data_limit_mb', definition: 'INTEGER CHECK (daily_data_limit_mb > 0)' },
+  // v0.1.13: whether the relay checks GitHub for updates and announcements
+  { table: 'admin_settings', column: 'update_checks', definition: 'INTEGER NOT NULL DEFAULT 1 CHECK (update_checks IN (0, 1))' },
 ];

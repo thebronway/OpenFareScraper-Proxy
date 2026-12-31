@@ -1,14 +1,19 @@
 import type { ComponentType } from 'react';
-import { BookOpen, Coffee, Container, ExternalLink, Globe } from 'lucide-react';
+import { ArrowUpCircle, BookOpen, Coffee, Container, ExternalLink, Globe } from 'lucide-react';
 import VersionPill from '@/components/common/VersionPill';
 import GitHubIcon from '@/components/shell/GitHubIcon';
 import { LINKS } from '@/config/links';
+import type { TimeFormat } from '@/config/timeFormat';
+import type { useUpdateStatus } from '@/hooks/useUpdateStatus';
 import SettingsCard from '../shared/SettingsCard';
+import UpdateCheckBar from './UpdateCheckBar';
 
 interface Props {
   version: string;
-  /** The latest release on GitHub, from the update check in v0.1.13. */
-  latestVersion?: string | null;
+  updateStatus: ReturnType<typeof useUpdateStatus>;
+  timezone: string;
+  timeFormat: TimeFormat;
+  onNotify: (message: string, type?: 'success' | 'error') => void;
 }
 
 type Icon = ComponentType<{ className?: string }>;
@@ -26,13 +31,23 @@ const SUPPORT_LINKS: { href: string; label: string; Icon: Icon; iconClass: strin
 ];
 
 /** Application Version and Documentation, Help & Support, as in FlightSentry and OpenFareScraper. */
-export default function AppVersionCard({ version, latestVersion = null }: Props) {
+export default function AppVersionCard({ version, updateStatus, timezone, timeFormat, onNotify }: Props) {
+  const { latestVersion, updateAvailable } = updateStatus.updates;
+
   return (
     <SettingsCard className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-gunmetal-border/70">
         <div className="space-y-1">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300">Application Version</h4>
-          <VersionPill prefix="OpenFareScraper-Proxy" version={version} latestVersion={latestVersion} />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <VersionPill prefix="OpenFareScraper-Proxy" version={version} latestVersion={latestVersion} />
+            {updateAvailable && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-950/70 text-emerald-300 border border-emerald-700/70">
+                <ArrowUpCircle className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Update available (v{latestVersion})</span>
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -51,6 +66,8 @@ export default function AppVersionCard({ version, latestVersion = null }: Props)
           ))}
         </div>
       </div>
+
+      <UpdateCheckBar updateStatus={updateStatus} timezone={timezone} timeFormat={timeFormat} onNotify={onNotify} />
 
       <div>
         <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2.5">Documentation, Help &amp; Support</h4>

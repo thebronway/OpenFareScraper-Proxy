@@ -1,20 +1,23 @@
 import { Coffee, Globe } from 'lucide-react';
+import VersionPill from '@/components/common/VersionPill';
 import { LINKS } from '@/config/links';
+import type { UpdateStatus } from '@/services/updates/updateStatus';
 import { APP_VERSION } from '@/version';
+import FooterVersionPill from './FooterVersionPill';
 
 const LINK_CLASS = 'transition-colors flex items-center gap-1.5 font-medium';
 
-export default function Footer() {
+/** The login page has no update status, so its version pill stays plain and is not a link. */
+export default function Footer({ initialUpdates }: { initialUpdates?: UpdateStatus }) {
   return (
     <footer className="mt-auto py-6 border-t border-gunmetal-border bg-gunmetal-nav">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between text-sm text-gunmetal-muted">
         <div className="mb-4 md:mb-0 flex flex-col items-center md:items-start gap-1">
-          <span title={`OpenFareScraper-Proxy v${APP_VERSION}`} className="inline-flex items-center gap-2.5">
-            <span className="text-sm font-medium text-gunmetal-muted">OpenFareScraper-Proxy</span>
-            <span className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold bg-gunmetal-canvas border-gunmetal-border text-slate-200">
-              v{APP_VERSION}
-            </span>
-          </span>
+          {initialUpdates ? (
+            <FooterVersionPill initialUpdates={initialUpdates} />
+          ) : (
+            <VersionPill prefix="OpenFareScraper-Proxy" version={APP_VERSION} size="sm" />
+          )}
           <span className="text-xs text-gunmetal-muted">
             Traffic relay for{' '}
             <a

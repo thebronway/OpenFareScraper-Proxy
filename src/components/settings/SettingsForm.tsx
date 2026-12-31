@@ -10,7 +10,9 @@ import { useDailyLimits } from '@/hooks/useDailyLimits';
 import { useSiteAccess } from '@/hooks/useSiteAccess';
 import { useTimeFormat } from '@/hooks/useTimeFormat';
 import { useToast } from '@/hooks/useToast';
+import { useUpdateStatus } from '@/hooks/useUpdateStatus';
 import type { StatusReport } from '@/services/status/statusReport';
+import type { UpdateStatus } from '@/services/updates/updateStatus';
 import GeneralTab from './GeneralTab';
 import LimitsTab from './LimitsTab';
 import SecurityTab from './SecurityTab';
@@ -19,6 +21,7 @@ import { DEFAULT_SETTINGS_TAB, normalizeSettingsTab, SETTINGS_TABS, settingsTabF
 
 interface Props {
   version: string;
+  initialUpdates: UpdateStatus;
   timezone: string;
   initialTimeFormat: TimeFormat;
   initialSiteAccess: SiteAccess;
@@ -28,7 +31,7 @@ interface Props {
 }
 
 /** The settings page: URL-routed tabs that switch without reloading the page, as in OpenFareScraper. */
-export default function SettingsForm({ version, timezone, initialTimeFormat, initialSiteAccess, initialDailyLimits, initialCertificate, username }: Props) {
+export default function SettingsForm({ version, initialUpdates, timezone, initialTimeFormat, initialSiteAccess, initialDailyLimits, initialCertificate, username }: Props) {
   const params = useParams<{ tab?: string }>();
   const resolvedTab = normalizeSettingsTab(params?.tab) ?? DEFAULT_SETTINGS_TAB;
   const [activeTab, setActiveTab] = useState<SettingsTabId>(resolvedTab);
@@ -36,6 +39,7 @@ export default function SettingsForm({ version, timezone, initialTimeFormat, ini
   const { siteAccess, saving: savingSiteAccess, saveSiteAccess } = useSiteAccess(initialSiteAccess);
   const { dailyLimits, saving: savingDailyLimits, saveDailyLimits } = useDailyLimits(initialDailyLimits);
   const { certificate, replacing, replaceCertificate } = useCertificate(initialCertificate);
+  const updateStatus = useUpdateStatus(initialUpdates);
   const { toast, showToast, dismissToast, pauseToastTimer, resumeToastTimer } = useToast();
 
   useEffect(() => {
@@ -91,10 +95,12 @@ export default function SettingsForm({ version, timezone, initialTimeFormat, ini
         {activeTab === 'general' && (
           <GeneralTab
             version={version}
+            updateStatus={updateStatus}
             timezone={timezone}
             timeFormat={timeFormat}
             savingTimeFormat={saving}
             onTimeFormatChange={(next) => void handleTimeFormatChange(next)}
+            onNotify={showToast}
           />
         )}
 

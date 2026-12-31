@@ -4,7 +4,7 @@ import { GET, POST } from '@/app/api/settings/route';
 import { getDb } from '@/db/index';
 import { createSession, SESSION_COOKIE_NAME } from '@/services/auth/sessions';
 
-const DEFAULT_CONTROLS = { paused: false, dailyLimits: { connections: null, dataMb: null } };
+const DEFAULT_CONTROLS = { paused: false, dailyLimits: { connections: null, dataMb: null }, updateChecks: true };
 const ORIGIN = 'http://localhost:4100';
 let cookie = '';
 

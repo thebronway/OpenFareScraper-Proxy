@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getSiteAccess, getTimeFormat, setSiteAccess, setTimeFormat } from '@/db/adminSettings';
+import { getSiteAccess, getTimeFormat, getUpdateChecks, setSiteAccess, setTimeFormat, setUpdateChecks } from '@/db/adminSettings';
 import type { Db } from '@/db/index';
 import { getRelayControls, setDailyLimits, setPaused } from '@/db/relayControls';
 import { MAX_DAILY_CONNECTIONS, MAX_DAILY_DATA_MB, type DailyLimits } from '@/config/dailyLimits';
@@ -15,6 +15,7 @@ const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('setTimeFormat'), timeFormat: z.enum(TIME_FORMATS) }).strict(),
   z.object({ action: z.literal('setSiteAccess'), siteAccess: z.enum(SITE_ACCESS_MODES) }).strict(),
   z.object({ action: z.literal('setPaused'), paused: z.boolean() }).strict(),
+  z.object({ action: z.literal('setUpdateChecks'), enabled: z.boolean() }).strict(),
   z
     .object({
       action: z.literal('setDailyLimits'),
@@ -29,6 +30,7 @@ export interface AdminSettings {
   siteAccess: SiteAccess;
   paused: boolean;
   dailyLimits: DailyLimits;
+  updateChecks: boolean;
 }
 
 export interface SettingsActionResult {
@@ -38,7 +40,7 @@ export interface SettingsActionResult {
 
 export function getAdminSettings(db: Db): AdminSettings {
   const { paused, limits } = getRelayControls(db);
-  return { timeFormat: getTimeFormat(db), siteAccess: getSiteAccess(db), paused, dailyLimits: limits };
+  return { timeFormat: getTimeFormat(db), siteAccess: getSiteAccess(db), paused, dailyLimits: limits, updateChecks: getUpdateChecks(db) };
 }
 
 /** Handles POST /api/settings. The caller has already checked the session and request origin. */
@@ -51,6 +53,7 @@ export function handleSettingsAction(db: Db, rawBody: unknown, now: number): Set
   if (data.action === 'setSiteAccess') setSiteAccess(db, data.siteAccess, now);
   else if (data.action === 'setPaused') setPaused(db, data.paused, now);
   else if (data.action === 'setDailyLimits') setDailyLimits(db, { connections: data.connections, dataMb: data.dataMb }, now);
+  else if (data.action === 'setUpdateChecks') setUpdateChecks(db, data.enabled, now);
   else setTimeFormat(db, data.timeFormat, now);
   return { status: 200, body: { settings: getAdminSettings(db) } };
 }

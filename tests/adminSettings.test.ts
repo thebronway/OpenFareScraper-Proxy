@@ -3,7 +3,7 @@ import { getSiteAccess, getTimeFormat, setSiteAccess, setTimeFormat } from '@/db
 import { openDatabase, type Db } from '@/db/index';
 import { getAdminSettings, handleSettingsAction } from '@/services/settings/settingsActions';
 
-const DEFAULT_CONTROLS = { paused: false, dailyLimits: { connections: null, dataMb: null } };
+const DEFAULT_CONTROLS = { paused: false, dailyLimits: { connections: null, dataMb: null }, updateChecks: true };
 let db: Db | undefined;
 
 afterEach(() => {
@@ -66,7 +66,7 @@ describe('pause and daily limits', () => {
     handleSettingsAction(db, { action: 'setPaused', paused: true }, 1);
     handleSettingsAction(db, { action: 'setDailyLimits', connections: 500, dataMb: null }, 2);
     setTimeFormat(db, '24h', 3);
-    expect(getAdminSettings(db)).toEqual({ timeFormat: '24h', siteAccess: 'flight_sites', paused: true, dailyLimits: { connections: 500, dataMb: null } });
+    expect(getAdminSettings(db)).toEqual({ timeFormat: '24h', siteAccess: 'flight_sites', paused: true, dailyLimits: { connections: 500, dataMb: null }, updateChecks: true });
     handleSettingsAction(db, { action: 'setDailyLimits', connections: null, dataMb: 250 }, 4);
     handleSettingsAction(db, { action: 'setPaused', paused: false }, 5);
     expect(getAdminSettings(db)).toMatchObject({ paused: false, dailyLimits: { connections: null, dataMb: 250 } });
@@ -98,6 +98,18 @@ describe('pause and daily limits', () => {
   it('refuses a pause value that is not true or false', () => {
     db = openDatabase(':memory:');
     expect(handleSettingsAction(db, { action: 'setPaused', paused: 1 }, 1).status).toBe(400);
+  });
+});
+
+describe('update checks setting', () => {
+  it('is on by default, also when the row is missing, and saves', () => {
+    db = openDatabase(':memory:');
+    expect(getAdminSettings(db).updateChecks).toBe(true);
+    db.prepare('DELETE FROM admin_settings').run();
+    expect(getAdminSettings(db).updateChecks).toBe(true);
+    expect(handleSettingsAction(db, { action: 'setUpdateChecks', enabled: false }, 1).status).toBe(200);
+    expect(getAdminSettings(db)).toMatchObject({ ...DEFAULT_CONTROLS, updateChecks: false });
+    expect(handleSettingsAction(db, { action: 'setUpdateChecks', enabled: 'no' }, 2).status).toBe(400);
   });
 });
 

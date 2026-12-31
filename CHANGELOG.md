@@ -1,9 +1,20 @@
 # OpenFareScraper-Proxy Changelog
 
-*Last updated: 2026-12-30*  
-*Current Version: v0.1.12*
+*Last updated: 2026-12-31*  
+*Current Version: v0.1.13*
 
 ## Changelog
+
+### Release v0.1.13
+- The relay checks GitHub for a newer version and for announcements when it starts and every 24 hours, even when nobody opens the admin page. A restart does not repeat a check made in the last 24 hours. After a failed check it keeps the last result and tries again in an hour. The check reads `package.json` and `.github/announcements.json` from the `main` branch.
+- **An existing relay starts these checks when it is updated.** They can be turned off under **Settings › General**.
+- Added the **Check GitHub for updates & announcements every 24 hours** setting to the Application Version card, with when it last checked, the latest version on GitHub, the reason if the last check failed, and a **Check Now** button, which works with the setting off.
+- When an update is available, the version pill on the card and in the footer turns amber, or rose for a major version, and the card shows an **Update available** pill. The footer pill now links to **Settings › General**. The login page does not show whether an update is available.
+- Added banners below the navbar on every page except login. An update can be dismissed for 24 hours or until the next version, and announcements one at a time. An announcement can be limited to versions up to `maxVersion` and can expire.
+- Security notices cannot be dismissed and disappear after updating. The roadmap planned for every announcement to be dismissible. This follows FlightSentry instead.
+- Added `GET` and `POST /api/updates`, with the `checkNow`, `dismissUpdate` and `dismissAnnouncement` actions. `POST /api/settings` adds the `setUpdateChecks` action (`enabled`), and the settings now include `updateChecks`.
+- Added the `update_check` table and the `admin_settings.update_checks` column, which are added on start to a database made by an earlier version.
+- Added unit tests for the check and its timing, failed and partly failed checks, download limits, announcement rules, dismissing, the setting, the API, the version pill and message formatting.
 
 ### Release v0.1.12
 - Added an **Activity** page at `/activity`, with a navbar link, showing today, the last 7 days or the last 30 days: total connections, data and refusals, use per paired instance, domains reached, refused connections by reason, and blocked domains. The domain cards list the top 50. A revoked instance stays listed as **no longer paired**.

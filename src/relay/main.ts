@@ -5,6 +5,7 @@ import { recordHeartbeat } from '@/db/heartbeats';
 import { HEARTBEAT_INTERVAL_MS, RELAY_PROCESS_NAME } from '@/services/health';
 import { PUBLIC_IP_REFRESH_INTERVAL_MS, refreshPublicIp } from '@/services/status/publicIpRefresh';
 import { ensureRelayCertificate } from '@/services/tls/relayCertificate';
+import { checkForUpdates, UPDATE_CHECK_POLL_MS } from '@/services/updates/updateCheck';
 import { APP_VERSION } from '@/version';
 import { ActivityRecorder } from './activityRecorder';
 import {
@@ -65,10 +66,19 @@ function refreshIp(): void {
     .catch((error) => console.error('[Relay] Public IP refresh error:', error));
 }
 
+function checkUpdates(): void {
+  checkForUpdates(db, { now: Date.now() })
+    .then((outcome) => {
+      if (outcome === 'failed') console.warn('[Relay] Update check failed. It is tried again in an hour.');
+    })
+    .catch((error) => console.error('[Relay] Update check error:', error));
+}
+
 let server: https.Server | undefined;
 let heartbeatTimer: NodeJS.Timeout | undefined;
 let trustTimer: NodeJS.Timeout | undefined;
 let publicIpTimer: NodeJS.Timeout | undefined;
+let updateTimer: NodeJS.Timeout | undefined;
 
 async function start(): Promise<void> {
   const { certificate, created } = await ensureRelayCertificate(db, Date.now());
@@ -131,6 +141,8 @@ async function start(): Promise<void> {
     }, TRUST_RELOAD_INTERVAL_MS);
     refreshIp();
     publicIpTimer = setInterval(refreshIp, PUBLIC_IP_REFRESH_INTERVAL_MS);
+    checkUpdates();
+    updateTimer = setInterval(checkUpdates, UPDATE_CHECK_POLL_MS);
   });
 }
 
@@ -149,6 +161,9 @@ function shutdown(signal: string): void {
   }
   if (publicIpTimer) {
     clearInterval(publicIpTimer);
+  }
+  if (updateTimer) {
+    clearInterval(updateTimer);
   }
   flushBlockedDomains();
   flushActivity();
